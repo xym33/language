@@ -260,6 +260,13 @@
         }
         .menu-screen .site:hover { background: rgba(255,255,255,.09); }
         .menu-screen .site.on { color: #fff4dc; background: rgba(190,152,92,.23); border-color: #c29a60; }
+        /* 起始聚落：只有被玩家点击选中的才高亮；未选中仅显示淡淡的“起始”小标 */
+        .menu-screen .site.start-hint { position: relative; }
+        .menu-screen .site.start-hint::after {
+            content: "起始"; position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+            padding: 1px 6px; font-size: 10px; line-height: 1.5; color: #d6b27a;
+            background: rgba(214,178,122,.12); border: 1px solid rgba(214,178,122,.35); border-radius: 99px;
+        }
         .menu-panel-actions, .load-panel-actions {
             display: flex; align-items: center; justify-content: space-between; gap: 14px;
             margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.1);
@@ -321,7 +328,6 @@
     <header>
         <div>
             <h1>语脉</h1>
-            <div class="sub">语言演化模拟器 · 学派 / 语言 / 政治</div>
         </div>
         <button id="btn-new" class="hidden">← 返回主菜单</button>
     </header>
@@ -376,7 +382,7 @@
                 <div class="setup-col">
                     <div class="site-head">
                         <label>起始聚落</label>
-                        <span id="site-hint" class="menu-sub">选择主张后加载候选聚落</span>
+                        <span id="site-hint" class="menu-sub"></span>
                     </div>
                     <div id="site-list" class="sites"></div>
                     <div class="actions" style="margin-top:8px">
@@ -385,7 +391,6 @@
                 </div>
             </div>
             <div class="menu-panel-actions">
-                <span class="menu-sub">存档名称不能与已有存档重复；时间只在你点击推进时流动。</span>
                 <button type="button" id="btn-start" class="menu-primary" disabled>开始游戏</button>
             </div>
         </div>
@@ -405,7 +410,6 @@
             <div class="save-list-head"><span>文件名</span><span>日期</span></div>
             <div id="save-list" class="save-list"></div>
             <div class="load-panel-actions">
-                <span class="menu-sub">读档会从存档最新状态继续：历史保留，随机流与保存时连续。</span>
                 <button type="button" id="btn-load-selected" class="menu-primary" disabled>载入所选存档</button>
             </div>
         </div>
@@ -438,7 +442,6 @@
             <button id="btn-save">保存</button>
             <button id="btn-save-as">另存为</button>
             <button id="btn-load">载入其他存档</button>
-            <button id="btn-exit">退出到主界面</button>
             <button id="btn-archive">档案</button>
             <button id="btn-events">事件日志</button>
             <button data-years="1">推进 1 年</button>
@@ -623,7 +626,7 @@
             return '<button type="button" class="save-row' + (w.WorldId === selectedSavedWorldId ? ' on' : '') +
                 '" data-world-id="' + esc(w.WorldId) + '">' +
                 '<span class="save-name">' + esc(displaySaveName(w)) +
-                '<small>第 ' + w.Year + ' 年 · ' + esc(w.Era || '') + ' · Seed ' + esc((w.Seed || '—').substring(0, 12)) + '</small></span>' +
+                '<small>第 ' + w.Year + ' 年</small></span>' +
                 '<span class="save-date">' + esc(formatSaveDate(w.LastSavedAtUtc)) + '</span></button>';
         }).join('');
         Array.prototype.forEach.call(list.querySelectorAll('.save-row'), function (row) {
@@ -651,7 +654,6 @@
             sessionId = res.data.sessionId;
             state = res.data.state;
             currentWorldId = state.worldId || worldId;
-            selectedSettlementId = state.startSettlementId;
             lastNewEvents = [];
             lastMajorEvents = [];
             rememberSession();
@@ -689,9 +691,9 @@
         get('/Game/StartSites?seed=' + encodeURIComponent(seed) + '&doctrine=' + doctrine)
             .then(function (res) {
                 startSites = res.data || [];
-                chosenStartSite = startSites.length ? startSites[0].SettlementId : null;
+                chosenStartSite = null;
                 $('site-list').innerHTML = startSites.map(function (s) {
-                    return '<button class="site' + (s.SettlementId === chosenStartSite ? ' on' : '') +
+                    return '<button class="site start-hint' + (s.SettlementId === chosenStartSite ? ' on' : '') +
                         '" data-id="' + s.SettlementId + '">' + esc(s.SettlementName) + ' · ' +
                         esc(s.Terrain) + ' · 适配×' + Number(s.Affinity).toFixed(1) + '</button>';
                 }).join('');
@@ -703,7 +705,7 @@
                         updateStartButton();
                     };
                 });
-                $('site-hint').textContent = startSites.length ? '已列出 ' + startSites.length + ' 个候选，请选择一个。' : '该世界没有可用聚落。';
+                $('site-hint').textContent = startSites.length ? '' : '该世界没有可用聚落。';
                 updateStartButton();
             })
             .catch(function (e) { $('site-hint').textContent = e.message; show(e.message); });
@@ -803,16 +805,6 @@
             return raw ? JSON.parse(raw) : null;
         } catch (e) { return null; }
     }
-    function leaveToMainMenu() {
-        if (!confirm('退出到主界面会保存当前进度并离开本局（可在“载入存档”中再次进入），确定？')) return;
-        post('/Game/Exit', { sessionId: sessionId }).then(function () {
-            clearRememberedSession();
-            location.href = location.pathname;
-        }).catch(function () {
-            clearRememberedSession();
-            location.href = location.pathname;
-        });
-    }
     function openSaveAsModal() {
         if (!state) return;
         // 先把当前状态写入当前存档，再另存为新存档（新存档会包含最新进度）
@@ -868,7 +860,6 @@
         return get('/Game/State?sessionId=' + encodeURIComponent(saved.sessionId)).then(function (res) {
             sessionId = saved.sessionId;
             state = res.data;
-            selectedSettlementId = state.startSettlementId;
             rememberSession();
             $('start-screen').classList.add('hidden');
             $('game-screen').classList.remove('hidden');
@@ -880,8 +871,7 @@
             return post('/Game/LoadWorld', { worldId: saved.worldId }).then(function (res) {
                 sessionId = res.data.sessionId;
                 state = res.data.state;
-                selectedSettlementId = state.startSettlementId;
-                rememberSession();
+                    rememberSession();
                 $('start-screen').classList.add('hidden');
                 $('game-screen').classList.remove('hidden');
                 $('btn-new').classList.remove('hidden');
@@ -958,8 +948,7 @@
             .then(function (res) {
                 sessionId = res.data.sessionId;
                 state = res.data.state;
-                selectedSettlementId = state.startSettlementId;
-                rememberSession();
+                    rememberSession();
                 render();
                 result(true, '已读档：第 ' + state.year + ' 年，Seed=' + state.world.Seed);
                 show('已读档：第 ' + state.year + ' 年');
@@ -1733,7 +1722,6 @@
     $('btn-new').onclick = function () { try { localStorage.removeItem(SS_KEY); } catch (e) { } location.href = location.pathname; };
     $('btn-save').onclick = saveGame;
     $('btn-save-as').onclick = openSaveAsModal;
-    $('btn-exit').onclick = leaveToMainMenu;
     $('btn-load').onclick = function () {
         if (confirm('载入其他存档将离开当前会话（当前进度已自动保存），确定继续？')) {
             clearRememberedSession();
