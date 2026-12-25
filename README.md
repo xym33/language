@@ -52,6 +52,3 @@ $exe = '.\language\src\LinguaTide.Batch\bin\Debug\net472\LinguaTide.Batch.exe'
 
 批处理直接运行生成的 `.exe`；net472 控制台项目不要用 `dotnet run`。
 
-## 当前状态
-
-P0–P6 核心、P7 的大部分语言/文化耦合、P8 的 SQL 快照/世界线、P9 的可玩 Web 界面/存读档、P10 的摘要/结业/档案已落地。P7 仍缺难民词形；P8 仍缺全量投影、并发与损坏恢复；P11 仍需参数校准、500 种子 B0/S0、发布收尾与 §10.2 全 43 条逐项对照。详见 `docs/语脉_开发实施手册_v1.0.md`。
