@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>LinguaTide.Engine</RootNamespace>
+    <AssemblyName>LinguaTide.Engine</AssemblyName>
+    <ProjectGuid>{A1E5B7C2-3F4D-4B6E-9C8A-1D2E3F4A5B6C}</ProjectGuid>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Configuration\Data\*.json" />
+  </ItemGroup>
+</Project>

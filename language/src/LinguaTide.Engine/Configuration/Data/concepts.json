@@ -1,0 +1,74 @@
+[
+  {
+    "id": 21, "code": "script", "name": "字", "unlockYear": 60,
+    "frames": [
+      { "type": "Compound", "roots": ["stone", "small"], "gloss": "石上刻小痕 → 字" },
+      { "type": "Extend", "roots": ["heart"], "gloss": "心记之言 → 字" },
+      { "type": "Blend", "roots": ["hand", "road"], "gloss": "手划出道 → 字" }
+    ]
+  },
+  {
+    "id": 22, "code": "contract", "name": "契", "unlockYear": 60,
+    "frames": [
+      { "type": "Compound", "roots": ["hand", "stone"], "gloss": "手持石为凭 → 契" },
+      { "type": "Extend", "roots": ["home"], "gloss": "家宅之约 → 契" },
+      { "type": "Blend", "roots": ["stone", "home"], "gloss": "石上家约 → 契" }
+    ]
+  },
+  {
+    "id": 23, "code": "history", "name": "史", "unlockYear": 60,
+    "frames": [
+      { "type": "Compound", "roots": ["sun", "walk"], "gloss": "日行走 → 史" },
+      { "type": "Extend", "roots": ["road"], "gloss": "走过的路 → 史" },
+      { "type": "Blend", "roots": ["sun", "moon"], "gloss": "日月运行 → 史" }
+    ]
+  },
+  {
+    "id": 24, "code": "print", "name": "印", "unlockYear": 150,
+    "frames": [
+      { "type": "Compound", "roots": ["hand", "stone"], "gloss": "手按石印 → 印" },
+      { "type": "Extend", "roots": ["heart"], "gloss": "心上留痕 → 印" },
+      { "type": "Blend", "roots": ["stone", "heart"], "gloss": "石上留痕 → 印" }
+    ]
+  },
+  {
+    "id": 25, "code": "news", "name": "报", "unlockYear": 150,
+    "frames": [
+      { "type": "Compound", "roots": ["road", "bird"], "gloss": "路上鸟讯 → 报" },
+      { "type": "Extend", "roots": ["sun"], "gloss": "每日所见 → 报" },
+      { "type": "Blend", "roots": ["bird", "walk"], "gloss": "鸟行传讯 → 报" }
+    ]
+  },
+  {
+    "id": 26, "code": "reader", "name": "读本", "unlockYear": 150,
+    "frames": [
+      { "type": "Compound", "roots": ["see", "home"], "gloss": "供家中所看 → 读本" },
+      { "type": "Extend", "roots": ["tree"], "gloss": "刻木之书 → 读本" },
+      { "type": "Blend", "roots": ["see", "road"], "gloss": "沿路可看 → 读本" }
+    ]
+  },
+  {
+    "id": 27, "code": "wave", "name": "波", "unlockYear": 240,
+    "frames": [
+      { "type": "Compound", "roots": ["water", "walk"], "gloss": "水行走 → 波" },
+      { "type": "Extend", "roots": ["rain"], "gloss": "雨落成纹 → 波" },
+      { "type": "Blend", "roots": ["water", "rain"], "gloss": "水雨相激 → 波" }
+    ]
+  },
+  {
+    "id": 28, "code": "broadcast", "name": "播音", "unlockYear": 240,
+    "frames": [
+      { "type": "Compound", "roots": ["walk", "bird"], "gloss": "声音如鸟远行 → 播音" },
+      { "type": "Extend", "roots": ["bird"], "gloss": "飞鸟传声 → 播音" },
+      { "type": "Blend", "roots": ["bird", "person"], "gloss": "鸟向人鸣 → 播音" }
+    ]
+  },
+  {
+    "id": 29, "code": "standard_sound", "name": "标准音", "unlockYear": 240,
+    "frames": [
+      { "type": "Compound", "roots": ["big", "person"], "gloss": "大人之声 → 标准音" },
+      { "type": "Extend", "roots": ["heart"], "gloss": "众心所向 → 标准音" },
+      { "type": "Blend", "roots": ["big", "heart"], "gloss": "大心之音 → 标准音" }
+    ]
+  }
+]

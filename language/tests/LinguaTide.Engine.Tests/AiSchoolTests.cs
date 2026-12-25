@@ -1,0 +1,213 @@
+using System.Collections.Generic;
+using System.Linq;
+using LinguaTide.Engine.Decisions;
+using LinguaTide.Engine.Model;
+using LinguaTide.Engine.Persistence;
+using LinguaTide.Engine.Schools;
+using Newtonsoft.Json.Linq;
+using Xunit;
+
+namespace LinguaTide.Engine.Tests
+{
+    public class AiSchoolTests
+    {
+        private static WorldState AiWorld(string seed)
+        {
+            return new SimulationEngine().NewWorld(new NewWorldOptions
+            {
+                Seed = seed,
+                EnableAiSchools = true
+            });
+        }
+
+        [Fact]
+        public void B0School_GeneratesOneToThreeSchools_WithValidDecisionLogs()
+        {
+            var engine = new SimulationEngine();
+            var world = engine.NewWorld(new NewWorldOptions
+            {
+                Seed = "b0-school-1",
+                EnableAiSchools = true
+            });
+            engine.AdvanceYears(world, 59);
+            Assert.Empty(world.Schools);
+            engine.AdvanceYears(world, 1);
+            Assert.Contains(world.Schools, s => !s.IsPlayer);
+            engine.AdvanceYears(world, 140);
+
+            var active = world.Schools.Where(s => s.Status == SchoolStatus.Active).ToList();
+            Assert.InRange(active.Count, 1, 3);
+            Assert.True(active.Count <= engine.Config.Balance.School.MaxSchools);
+            Assert.All(active, s => Assert.False(s.IsPlayer));
+            Assert.All(active, s => Assert.True(s.Standing >= 0));
+            Assert.NotEmpty(world.AIDecisionLogs);
+            Assert.All(world.AIDecisionLogs, l => Assert.Equal("SAMPLED", l.PolicyMode));
+            Assert.All(world.AIDecisionLogs, l => Assert.NotNull(l.RandKey));
+            foreach (var log in world.AIDecisionLogs.Where(l => l.ChosenKey != null))
+            {
+                Assert.Contains(log.ChosenKey, log.PoolJson);
+                Assert.True(log.ChosenScore >= log.Threshold);
+                var candidates = JArray.Parse(log.CandidatesJson);
+                JToken chosen = candidates.FirstOrDefault(c =>
+                    (string)c["CandidateKey"] == log.ChosenKey);
+                Assert.NotNull(chosen);
+                Assert.True((bool)chosen["Legal"]);
+                Assert.True((double)chosen["Score"] >= log.Threshold);
+            }
+            var groups = world.AIDecisionLogs.GroupBy(l =>
+                new { l.StageCode, l.Year, l.ActorId }).ToList();
+            Assert.All(groups, g => Assert.Single(g));
+        }
+
+        [Fact]
+        public void SameSeed_ReplaysIdenticalAiWorld_AndDifferentSeedDiffers()
+        {
+            var engine = new SimulationEngine();
+            var a = engine.NewWorld(new NewWorldOptions { Seed = "ai-det", EnableAiSchools = true });
+            var b = engine.NewWorld(new NewWorldOptions { Seed = "ai-det", EnableAiSchools = true });
+            var c = engine.NewWorld(new NewWorldOptions { Seed = "ai-other", EnableAiSchools = true });
+            engine.AdvanceYears(a, 130);
+            engine.AdvanceYears(b, 130);
+            engine.AdvanceYears(c, 130);
+            Assert.Equal(SnapshotSerializer.SerializeState(a), SnapshotSerializer.SerializeState(b));
+            Assert.NotEqual(SnapshotSerializer.SerializeState(a), SnapshotSerializer.SerializeState(c));
+        }
+
+        [Fact]
+        public void PlayerWithTwoHouses_TriggersAiAtYearThirty_AndSixtyContrarian()
+        {
+            var engine = new SimulationEngine();
+            var world = engine.NewWorld(new NewWorldOptions
+            {
+                Seed = "ai-player",
+                PlayerDoctrine = DoctrineCode.TongWen,
+                EnableAiSchools = true
+            });
+            School player = new SchoolService(engine.Config).GetPlayerSchool(world);
+            Assert.True(engine.ApplyPlayerCommand(world, new PlayerCommand
+            {
+                Type = PlayerCommandType.BuildHouse,
+                HouseType = HouseType.Printshop,
+                SettlementId = player.StartSettlementId
+            })[0].Success);
+            engine.AdvanceYears(world, 30);
+            Assert.Contains(world.Schools, s => !s.IsPlayer && s.Status == SchoolStatus.Active);
+        }
+
+        [Fact]
+        public void ContrarianAppearsAtSixty_WhenPlayerHasNoDifferentDoctrine()
+        {
+            var engine = new SimulationEngine();
+            var world = engine.NewWorld(new NewWorldOptions
+            {
+                Seed = "ai-contrarian",
+                PlayerDoctrine = DoctrineCode.TongWen,
+                EnableAiSchools = true
+            });
+            School player = new SchoolService(engine.Config).GetPlayerSchool(world);
+            Assert.Single(world.Houses, h => h.SchoolId == player.Id);
+            engine.AdvanceYears(world, 60);
+            School ai = world.Schools.FirstOrDefault(s => !s.IsPlayer);
+            Assert.NotNull(ai);
+            Assert.NotEqual(player.Doctrine, ai.Doctrine);
+        }
+
+        [Fact]
+        public void PressureField_IsDeterministic_AndInRange()
+        {
+            var engine = new SimulationEngine();
+            var world = AiWorld("ai-pressure");
+            engine.AdvanceYears(world, 80);
+            var schools = new SchoolService(engine.Config);
+            var actions = new SchoolActionService(engine.Config, schools);
+            var reactions = new SchoolReactionService(engine.Config, schools);
+            var ai = new AiSchoolService(engine.Config, schools, actions, reactions,
+                new DecisionEngine(engine.Config));
+            AiPressure p1 = ai.ComputePressure(world);
+            AiPressure p2 = ai.ComputePressure(world);
+            Assert.Equal(p1.TongWen, p2.TongWen, 12);
+            Assert.Equal(p1.BaoYu, p2.BaoYu, 12);
+            Assert.Equal(p1.TongYi, p2.TongYi, 12);
+            Assert.InRange(p1.TongWen, 0, 1);
+            Assert.InRange(p1.BaoYu, 0, 1);
+            Assert.InRange(p1.TongYi, 0, 1);
+        }
+
+        [Fact]
+        public void AiSchool_AcceptsAppointment_WhenOffered()
+        {
+            var engine = new SimulationEngine();
+            var world = engine.NewWorld(new NewWorldOptions { Seed = "b0-school-1", EnableAiSchools = true });
+            engine.AdvanceYears(world, 60);
+            var service = new SchoolService(engine.Config);
+            School ai = world.Schools.First(s => !s.IsPlayer && s.Status == SchoolStatus.Active);
+            service.ChangeStanding(world, ai, 20);
+            Settlement start = world.Settlements.First(s => s.Id == ai.StartSettlementId);
+            var reaction = new SchoolReactionService(engine.Config, service);
+            PlayerCommandResult offer = reaction.OfferAppointment(world, ai, start.PolityId);
+            Assert.True(offer.Success, offer.Message);
+            engine.AdvanceYears(world, 1);
+            Assert.Contains(world.AppointmentOffers, o => o.Id == offer.EntityId.Value
+                && o.State == "Accepted");
+            Assert.Contains(world.LanguageCommissions, c => c.SchoolId == ai.Id
+                && c.Type == CommissionTypeCode.LanguageDelegation && c.Active);
+        }
+
+        [Fact]
+        public void AiSchool_RespondsToSeizure_WithHighConsequenceSampling()
+        {
+            var engine = new SimulationEngine();
+            var world = engine.NewWorld(new NewWorldOptions { Seed = "ai-pressure2", EnableAiSchools = true });
+            var service = new SchoolService(engine.Config);
+            SchoolStartSite site = service.GetStartSites(world, DoctrineCode.TongWen).First();
+            School ai = service.CreateAiSchool(world, DoctrineCode.TongWen, site.SettlementId, "测试AI");
+            Settlement start = world.Settlements.First(s => s.Id == ai.StartSettlementId);
+            var reaction = new SchoolReactionService(engine.Config, service);
+            Assert.True(reaction.WarnSuppression(world, ai, start.PolityId).Success);
+            engine.AdvanceYears(world, 1);
+            Assert.DoesNotContain(world.Houses.Where(h => h.SchoolId == ai.Id),
+                h => h.PendingSeizureYear.HasValue && h.PendingSeizureYear.Value <= world.Year);
+            Assert.Contains(world.AIDecisionLogs, l => l.StageCode == "SCHOOL_REACT"
+                && l.Class == "HIGH" && l.ChosenKey != null);
+        }
+
+        [Fact]
+        public void Relations_UpdateAndEnterTacit_WhenSharedSuppression()
+        {
+            var engine = new SimulationEngine();
+            var world = engine.NewWorld(new NewWorldOptions { Seed = "ai-relations", EnableAiSchools = true });
+            var service = new SchoolService(engine.Config);
+            Settlement a = world.Settlements.First(s => s.Status == SettlementStatus.Active
+                && s.Population >= 30);
+            Settlement b = world.Settlements.First(s => s.PolityId == a.PolityId && s.Id != a.Id);
+            School sa = service.CreateAiSchool(world, DoctrineCode.TongWen, a.Id, "A");
+            School sb = service.CreateAiSchool(world, DoctrineCode.BaoYu, b.Id, "B");
+            SchoolRelation relation = service.GetOrCreateRelation(world, sa.Id, sb.Id);
+            relation.RelationValue = 15;
+            relation.State = "NONE";
+            Polity polity = world.Polities.First(p => p.Id == a.PolityId);
+            polity.SuppressedSchoolIds.Add(sa.Id);
+            polity.SuppressedSchoolIds.Add(sb.Id);
+            var actions = new SchoolActionService(engine.Config, service);
+            var reactions = new SchoolReactionService(engine.Config, service);
+            var ai = new AiSchoolService(engine.Config, service, actions, reactions,
+                new DecisionEngine(engine.Config));
+            ai.UpdateRelations(world, 10);
+            Assert.Equal(10, relation.LastUpdatedYear);
+            Assert.True(relation.RelationValue >= 20);
+            Assert.Equal("TACIT", relation.State);
+        }
+
+        [Fact]
+        public void ArgmaxPolicy_IsOnlyExplicitlyInjected_AndLeavesWorldFreeOfModeField()
+        {
+            var engine = new SimulationEngine(null, new ArgmaxDecisionPolicy());
+            var world = engine.NewWorld(new NewWorldOptions { Seed = "ai-argmax", EnableAiSchools = true });
+            engine.AdvanceYears(world, 130);
+            Assert.NotEmpty(world.AIDecisionLogs);
+            Assert.All(world.AIDecisionLogs, l => Assert.Equal("ARGMAX_TEST", l.PolicyMode));
+            string state = SnapshotSerializer.SerializeState(world);
+            Assert.DoesNotContain("DecisionMode", state);
+        }
+    }
+}

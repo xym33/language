@@ -1,0 +1,43 @@
+{
+  "types": [
+    { "code": "PlainRoad", "name": "平原大道", "passability": 0.85, "isWater": false },
+    { "code": "ValleyCorridor", "name": "河谷走廊", "passability": 0.80, "isWater": true },
+    { "code": "CoastRoad", "name": "海岸大道", "passability": 0.85, "isWater": false },
+    { "code": "HillTrail", "name": "丘陵山道", "passability": 0.65, "isWater": false },
+    { "code": "HillTrailSteep", "name": "丘陵险道", "passability": 0.60, "isWater": false },
+    { "code": "ValleyFerry", "name": "河谷渡口", "passability": 0.55, "isWater": true },
+    { "code": "WetlandWaterway", "name": "湿地水道", "passability": 0.55, "isWater": true },
+    { "code": "RiverSeaPlain", "name": "河海平原", "passability": 0.60, "isWater": true },
+    { "code": "FoothillGorge", "name": "山麓峡谷", "passability": 0.45, "isWater": false },
+    { "code": "ArchipelagoRoute", "name": "群岛航线", "passability": 0.30, "isWater": true },
+    { "code": "StraitRoute", "name": "海峡航线", "passability": 0.15, "isWater": true }
+  ],
+  "pairs": [
+    { "a": "Plain", "b": "Plain", "route": "PlainRoad" },
+    { "a": "Plain", "b": "Valley", "route": "ValleyCorridor" },
+    { "a": "Plain", "b": "Coast", "route": "CoastRoad" },
+    { "a": "Plain", "b": "Hills", "route": "HillTrail" },
+    { "a": "Plain", "b": "Wetland", "route": "WetlandWaterway" },
+    { "a": "Plain", "b": "Island", "route": "StraitRoute" },
+
+    { "a": "Valley", "b": "Valley", "route": "ValleyCorridor" },
+    { "a": "Valley", "b": "Coast", "route": "RiverSeaPlain" },
+    { "a": "Valley", "b": "Hills", "route": "FoothillGorge" },
+    { "a": "Valley", "b": "Wetland", "route": "ValleyFerry" },
+    { "a": "Valley", "b": "Island", "route": "StraitRoute" },
+
+    { "a": "Coast", "b": "Coast", "route": "CoastRoad" },
+    { "a": "Coast", "b": "Hills", "route": "HillTrail" },
+    { "a": "Coast", "b": "Wetland", "route": "RiverSeaPlain" },
+    { "a": "Coast", "b": "Island", "route": "StraitRoute" },
+
+    { "a": "Hills", "b": "Hills", "route": "HillTrailSteep" },
+    { "a": "Hills", "b": "Wetland", "route": "HillTrailSteep" },
+    { "a": "Hills", "b": "Island", "route": "StraitRoute" },
+
+    { "a": "Wetland", "b": "Wetland", "route": "WetlandWaterway" },
+    { "a": "Wetland", "b": "Island", "route": "StraitRoute" },
+
+    { "a": "Island", "b": "Island", "route": "ArchipelagoRoute" }
+  ]
+}

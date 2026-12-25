@@ -1,0 +1,1779 @@
+﻿@{
+    Layout = null;
+}
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>语脉 · 语言演化模拟器</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: "Microsoft YaHei", "PingFang SC", Arial, sans-serif; background: #f1ece3; color: #2d2924; }
+        button, select, input { font: inherit; }
+        button { cursor: pointer; border: 1px solid #9b8467; background: #fffaf0; padding: 6px 11px; border-radius: 4px; }
+        button:hover { background: #e8dcc7; }
+        button:disabled { cursor: not-allowed; opacity: .45; }
+        .wrap { max-width: 1480px; margin: 0 auto; padding: 18px; }
+        header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 14px; }
+        header h1 { margin: 0; font-size: 24px; letter-spacing: 3px; }
+        header .sub { color: #7c6f60; font-size: 13px; }
+        .hidden { display: none !important; }
+        .start { background: #fffaf0; border: 1px solid #d7c7af; border-radius: 10px; padding: 22px; max-width: 720px; margin: 40px auto; box-shadow: 0 8px 28px rgba(67,50,30,.10); }
+        .start h2 { margin: 0 0 8px; }
+        .start p { color: #6e6256; line-height: 1.7; }
+        .form-row { display: grid; grid-template-columns: 110px 1fr; gap: 10px; align-items: center; margin: 10px 0; }
+        .sites { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+        .site { border: 1px solid #c8b69d; border-radius: 5px; padding: 7px 10px; background: #fff; cursor: pointer; }
+        .site.on { background: #2f6f8f; color: #fff; border-color: #2f6f8f; }
+        .topbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; background: #fffaf0; border: 1px solid #d7c7af; border-radius: 8px; padding: 10px 14px; margin-bottom: 12px; }
+        .topbar .pill { padding: 4px 10px; background: #efe4d1; border-radius: 99px; font-size: 13px; }
+        .topbar .spacer { flex: 1; }
+        .layout { display: grid; grid-template-columns: minmax(420px, 1.35fr) minmax(360px, 1fr); gap: 14px; }
+        .card { background: #fffaf0; border: 1px solid #d7c7af; border-radius: 9px; padding: 12px; margin-bottom: 12px; box-shadow: 0 3px 12px rgba(67,50,30,.06); }
+        .card h3 { margin: 0 0 8px; font-size: 15px; color: #4c3e2c; }
+        #map { width: 100%; height: 610px; display: block; background: #efe7d8; border-radius: 6px; border: 1px solid #d8c8b0; }
+        .map-wrap { position: relative; }
+        .map-hint { font-size: 12px; color: #7b6d5b; margin-top: 5px; }
+        .legend { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; font-size: 12px; }
+        .legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+        .panel { max-height: none; overflow: visible; }
+        .kv { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; font-size: 13px; border-bottom: 1px dashed #e2d5c0; }
+        .kv:last-child { border-bottom: none; }
+        .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+        .events { max-height: 250px; overflow: auto; }
+        .event { padding: 8px 0; border-bottom: 1px dashed #decdb6; font-size: 13px; }
+        .event:last-child { border-bottom: none; }
+        .event .year { color: #2f6f8f; font-weight: bold; }
+        .word-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 10px; margin-top: 8px; font-size: 13px; }
+        .word-grid span small { color: #8d7d69; }
+        .status { position: fixed; right: 18px; bottom: 18px; background: #2d2924; color: #fff; padding: 9px 14px; border-radius: 5px; font-size: 13px; opacity: 0; transition: opacity .25s; z-index: 20; }
+        .status.show { opacity: 1; }
+        .modal { position: fixed; inset: 0; background: rgba(35,28,20,.55); z-index: 30; display: flex; align-items: center; justify-content: center; padding: 20px; }
+        .modal-card { width: min(900px, 96vw); max-height: 88vh; overflow: auto; background: #fffaf0; border-radius: 9px; padding: 18px; box-shadow: 0 14px 40px rgba(0,0,0,.3); }
+        .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .modal-head h2 { margin: 0; font-size: 20px; }
+        .summary { border-left: 3px solid #9b8467; padding: 8px 12px; margin: 10px 0; background: #f8efdf; border-radius: 4px; }
+        .summary h4 { margin: 0 0 4px; color: #2f6f8f; }
+        .archive-muted { color: #7b6d5b; font-size: 13px; }
+        .archive-list { margin: 6px 0 0; padding-left: 20px; font-size: 13px; }
+        /* v1.12 角色面板与反馈 */
+        .layout { grid-template-columns: minmax(560px, 1.25fr) minmax(420px, 1fr); }
+        .map-wrap { background: #e7dcc8; }
+        #map { background: #e7dcc8; }
+        .role-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+        .role-head h3 { margin: 0; font-size: 18px; }
+        .role-doctrine { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #efe4d1; color: #5a4a36; }
+        .role-sub { color: #7b6d5b; font-size: 12px; margin: 4px 0 8px; }
+        .meter { display: flex; align-items: center; gap: 8px; margin: 3px 0; font-size: 13px; }
+        .meter .label { width: 58px; color: #5c4e3c; }
+        .meter .bar { flex: 1; height: 8px; background: #e4d8c3; border-radius: 99px; overflow: hidden; }
+        .meter .bar i { display: block; height: 100%; background: #2f6f8f; border-radius: 99px; transition: width .25s; }
+        .meter .num { width: 76px; text-align: right; color: #3a3026; }
+        .role-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; margin: 8px 0; font-size: 13px; }
+        .role-grid .kv { border-bottom: 1px dashed #e2d5c0; }
+        .sec-title { margin: 10px 0 4px; font-size: 13px; font-weight: bold; color: #4c3e2c; border-left: 3px solid #9b8467; padding-left: 6px; }
+        .asset-row { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; padding: 4px 0; border-bottom: 1px dashed #e2d5c0; }
+        .asset-row .tag { font-size: 11px; padding: 1px 6px; border-radius: 99px; background: #efe4d1; color: #6a5a44; }
+        .asset-row .tag.ok { background: #dcefe2; color: #2c6b3d; }
+        .asset-row .tag.bad { background: #f5dcd6; color: #8a3524; }
+        .asset-row a { color: #2f6f8f; cursor: pointer; text-decoration: underline; }
+        .cmd { display: grid; grid-template-columns: 96px 1fr; gap: 6px; align-items: center; padding: 6px 0; border-bottom: 1px dashed #e2d5c0; }
+        .cmd .name { font-size: 13px; color: #3a3026; font-weight: bold; }
+        .cmd .btns { display: flex; flex-wrap: wrap; gap: 5px; }
+        .cmd .why { flex-basis: 100%; font-size: 12px; color: #8a3524; margin-top: 2px; }
+        .cmd button { padding: 4px 9px; font-size: 12px; }
+        .cmd button:disabled { opacity: .5; }
+        .cmd button.primary { background: #2f6f8f; color: #fff; border-color: #2f6f8f; }
+        .result-bar { margin-top: 8px; padding: 8px 10px; border-radius: 6px; font-size: 13px; display: none; }
+        .result-bar.ok { display: block; background: #dcefe2; color: #1f5a30; border: 1px solid #9fc9ac; }
+        .result-bar.err { display: block; background: #f5dcd6; color: #7c2c1c; border: 1px solid #d9a597; }
+        .event.new { background: #fdf3d5; }
+        .event .etype { color: #8a6a2f; font-size: 11px; margin-left: 4px; }
+        .sel-target { font-size: 12px; color: #2f6f8f; margin-left: 4px; }
+        .legend .pol { display: inline-flex; align-items: center; gap: 4px; margin-right: 10px; }
+        .legend .sw { display: inline-block; width: 14px; height: 10px; border-radius: 2px; }
+        .legend .sw.dot { width: 10px; height: 10px; border-radius: 50%; border: 1px solid #fffaf2; box-shadow: 0 0 0 1px #9b8467; }
+        .legend .legend-row { display: flex; flex-wrap: wrap; gap: 4px 10px; width: 100%; align-items: center; }
+        .legend .legend-row + .legend-row { margin-top: 2px; }
+        .legend .sw.line { width: 16px; height: 0; border-radius: 0; }
+        .legend .sw.line.road { border-top: 2.2px solid #4a3b28; }
+        .legend .sw.line.cross { border-top: 3.2px solid #2f2418; }
+        .legend .sw.line.war { border-top: 3.6px dashed #c0261a; }
+        .legend .sw.line.thick { border-top: 2.2px solid #4a3b28; }
+        .legend .sw.line.thin { border-top: 1px solid #7b6a55; }
+        .map-tip { position: absolute; right: 10px; top: 10px; background: rgba(255,250,240,.92); border: 1px solid #d7c7af; border-radius: 6px; padding: 6px 9px; font-size: 12px; color: #3a3026; pointer-events: none; display: none; max-width: 260px; }
+        /* v1.12 布局：左列 = 地图 + 当前聚落；右列 = 世界概览 + 角色面板；尽量一屏不滚动 */
+        html, body { height: 100%; }
+        .wrap { max-width: none; padding: 10px 14px; height: 100%; display: flex; flex-direction: column; }
+        header { margin-bottom: 6px; }
+        header h1 { font-size: 20px; }
+        #game-screen { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+        .topbar { margin-bottom: 8px; padding: 7px 10px; }
+        .game-layout { flex: 1; min-height: 0; gap: 10px; }
+        .left-col { display: flex; flex-direction: column; min-height: 0; gap: 8px; }
+        .right-col { display: flex; flex-direction: column; min-height: 0; overflow: visible; gap: 8px; }
+        .right-col .card { margin-bottom: 0; }
+        .right-col #school-panel { display: flex; flex-direction: column; gap: 2px; }
+        .map-card { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; margin-bottom: 0; padding: 8px; }
+        .map-card .map-wrap { flex: 1; min-height: 0; }
+        #map { height: 100%; min-height: 280px; overflow: hidden; cursor: grab; user-select: none; touch-action: none; }
+        #map.dragging { cursor: grabbing; }
+        #map .node { cursor: pointer; }
+        .map-hud { position: absolute; right: 10px; bottom: 10px; display: flex; align-items: center; gap: 4px; background: rgba(255,250,240,.92); border: 1px solid #d7c7af; border-radius: 6px; padding: 3px 5px; z-index: 2; }
+        .map-hud button { padding: 2px 9px; font-size: 12px; line-height: 1.4; }
+        .map-wrap { user-select: none; }
+        .map-card .legend { margin-top: 4px; }
+        .settle-card { flex: 0 0 auto; margin-bottom: 0; padding: 8px 10px; max-height: 34vh; overflow: auto; }
+        .settle-card .word-grid { grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+        .settle-line { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; margin: 3px 0; }
+        .world-grid { display: flex; flex-wrap: wrap; gap: 3px 14px; font-size: 12.5px; color: #5c4e3c; }
+        .world-grid b { color: #2d2924; }
+        .settle-line b { font-size: 14px; }
+        .settle-line .k { color: #7b6d5b; }
+        .event-filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+        .event-filter input { flex: 1; min-width: 160px; padding: 5px 8px; border: 1px solid #c8b69d; border-radius: 4px; }
+        .event-filter select { padding: 5px 8px; border: 1px solid #c8b69d; border-radius: 4px; }
+        .event-full { max-height: 62vh; overflow: auto; font-size: 13px; }
+        .event-row { display: grid; grid-template-columns: 56px 150px 1fr; gap: 8px; padding: 5px 2px; border-bottom: 1px dashed #decdb6; }
+        .event-row .y { color: #2f6f8f; font-weight: bold; }
+        .event-row .t { color: #7b6d5b; font-size: 12px; }
+        .event-row .p { color: #4c3e2c; }
+        .event-row.major .p { font-weight: bold; }
+        .popup-card { width: min(620px, 94vw); max-height: 80vh; overflow: auto; }
+        .popup-body { font-size: 13px; }
+        .popup-item { padding: 8px 10px; margin: 6px 0; border-left: 4px solid #b5853a; background: #fbf3e2; border-radius: 4px; }
+        .popup-item .pt { font-weight: bold; color: #3a3026; margin-bottom: 2px; }
+        .popup-item .pd { color: #6e6256; font-size: 12px; }
+        .popup-item .py { color: #2f6f8f; font-size: 12px; margin-right: 4px; }
+        @@media (max-width: 980px) { .game-layout { grid-template-columns: 1fr; } .left-col, .right-col { min-height: auto; } #map { height: 420px; } .panel { max-height: none; } }
+    </style>
+    <style>
+        /* v1.13 主菜单、开始游戏与载入存档面板 */
+        #start-screen.menu-screen {
+            position: fixed; inset: 0; z-index: 200; overflow: hidden;
+            display: block; color: #eee7da; background: #0b1016;
+        }
+        #start-screen.menu-screen::before {
+            content: ""; position: absolute; inset: -8%; pointer-events: none;
+            background:
+                radial-gradient(ellipse at 18% 28%, rgba(49,104,126,.42), transparent 42%),
+                radial-gradient(ellipse at 82% 64%, rgba(131,87,116,.32), transparent 48%),
+                radial-gradient(ellipse at 55% 115%, rgba(188,141,81,.24), transparent 55%),
+                linear-gradient(135deg,#0c1118 0%,#18212b 48%,#0b1016 100%);
+            filter: blur(12px); transform: scale(1.06);
+        }
+        #start-screen.menu-screen::after {
+            content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .28;
+            background-image: radial-gradient(rgba(255,255,255,.35) 1px, transparent 1px),
+                radial-gradient(rgba(255,255,255,.2) 1px, transparent 1px);
+            background-size: 110px 110px, 170px 170px;
+            background-position: 0 0, 40px 60px;
+            -webkit-mask-image: linear-gradient(to bottom, rgba(0,0,0,.86), transparent 82%);
+            mask-image: linear-gradient(to bottom, rgba(0,0,0,.86), transparent 82%);
+        }
+        .menu-seal {
+            position: absolute; z-index: 1; width: min(72vw, 820px); height: min(72vw, 820px);
+            right: -15vw; top: 50%; transform: translateY(-50%); border-radius: 50%;
+            border: 1px solid rgba(231,205,157,.09); pointer-events: none;
+            box-shadow: 0 0 0 60px rgba(231,205,157,.02), 0 0 0 140px rgba(231,205,157,.012);
+        }
+        .menu-seal::before {
+            content: ""; position: absolute; inset: 13%; border-radius: 50%;
+            border: 1px dashed rgba(231,205,157,.11);
+        }
+        .main-menu {
+            position: relative; z-index: 2; width: min(620px, 86vw); min-height: 100%;
+            margin: 0 auto; padding: 40px 0; display: flex; flex-direction: column;
+            justify-content: center;
+        }
+        .menu-brand { margin-bottom: 28px; padding-left: 4px; }
+        .menu-kicker { margin-bottom: 7px; color: #b69662; font-size: 10px; letter-spacing: 5px; }
+        .menu-brand h1 {
+            margin: 0 0 8px; color: #f4ede0; font-family: "KaiTi", "STKaiti", "Songti SC", serif;
+            font-size: 64px; font-weight: 400; letter-spacing: 12px; line-height: 1;
+            text-shadow: 0 6px 30px rgba(0,0,0,.5);
+        }
+        .menu-brand p { margin: 0; color: #bfb4a2; font-size: 14px; letter-spacing: 4px; }
+        .menu-actions { display: flex; flex-direction: column; gap: 8px; }
+        .menu-item {
+            position: relative; width: 100%; min-height: 64px; display: flex; align-items: center;
+            justify-content: space-between; text-align: left; padding: 0 24px; cursor: pointer;
+            color: #f3eee5; background: rgba(42,46,54,.82); border: 1px solid rgba(255,255,255,.14);
+            border-radius: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.25);
+            -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+            font-size: 23px; font-weight: 400; letter-spacing: 1px;
+            transition: background .16s ease, border-color .16s ease, box-shadow .16s ease;
+        }
+        .menu-item::after {
+            content: "›"; color: rgba(229,207,170,.45); font-size: 30px; line-height: 1;
+            transition: color .16s ease, transform .16s ease;
+        }
+        .menu-item:hover {
+            background: rgba(62,66,76,.92); border-color: rgba(200,166,111,.55);
+            box-shadow: 0 12px 34px rgba(0,0,0,.35);
+        }
+        .menu-item:hover::after { color: #e0c28e; transform: translateX(3px); }
+        .menu-item:focus-visible { outline: 2px solid #d3ab6f; outline-offset: 2px; }
+        .menu-foot { margin-top: 20px; text-align: center; color: #7f7b75; font-size: 12px; letter-spacing: 2px; }
+        .menu-panel {
+            position: absolute; z-index: 3; left: 50%; top: 50%;
+            transform: translate(-50%,-50%); width: min(980px,94vw);
+            max-height: calc(100vh - 32px); overflow: auto; padding: 24px 28px;
+            color: #eee7da; background: rgba(22,26,33,.94);
+            border: 1px solid rgba(255,255,255,.15); border-radius: 14px;
+            box-shadow: 0 30px 90px rgba(0,0,0,.55);
+            -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+        }
+        .menu-panel.load-panel { width: min(700px,94vw); }
+        .menu-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+        .menu-panel h2 {
+            margin: 0; color: #f4eee3; font-family: "KaiTi", "STKaiti", "Songti SC", serif;
+            font-size: 30px; font-weight: 400; letter-spacing: 3px;
+        }
+        .menu-back, .menu-small-btn {
+            padding: 6px 11px; color: #d9d0c0; background: rgba(255,255,255,.06);
+            border: 1px solid rgba(255,255,255,.14); border-radius: 4px; font-size: 12px;
+        }
+        .menu-back:hover, .menu-small-btn:hover { background: rgba(255,255,255,.12); border-color: rgba(207,171,109,.55); }
+        .setup-grid { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); gap: 24px; }
+        .setup-col { min-width: 0; }
+        .menu-field { margin-bottom: 12px; }
+        .menu-field label, .site-head label { display: block; margin-bottom: 5px; color: #b8ad9c; font-size: 12px; letter-spacing: 1px; }
+        .menu-screen .menu-field input, .menu-screen .menu-field select {
+            width: 100%; padding: 9px 11px; outline: none; font-size: 13px;
+            color: #f4eee3; background: rgba(255,255,255,.055);
+            border: 1px solid rgba(255,255,255,.16); border-radius: 5px;
+        }
+        .menu-screen .menu-field input:focus, .menu-screen .menu-field select:focus {
+            border-color: rgba(207,171,109,.8); box-shadow: 0 0 0 2px rgba(207,171,109,.12);
+        }
+        .menu-screen .menu-field select option { color: #f0e8d9; background: #1a2028; }
+        .site-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+        .menu-screen .sites {
+            display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px;
+            max-height: 290px; overflow: auto; padding-right: 3px; margin-top: 7px;
+        }
+        .menu-screen .site {
+            padding: 7px 9px; text-align: left; color: #e9e0d1; background: rgba(255,255,255,.045);
+            border: 1px solid rgba(255,255,255,.11); border-radius: 5px; font-size: 12px; line-height: 1.4;
+        }
+        .menu-screen .site:hover { background: rgba(255,255,255,.09); }
+        .menu-screen .site.on { color: #fff4dc; background: rgba(190,152,92,.23); border-color: #c29a60; }
+        .menu-panel-actions, .load-panel-actions {
+            display: flex; align-items: center; justify-content: space-between; gap: 14px;
+            margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.1);
+        }
+        .menu-primary {
+            padding: 10px 28px; color: #1d1710; font-size: 14px; font-weight: 600; letter-spacing: 1px;
+            background: linear-gradient(180deg,#cba66d,#a27a45); border: 1px solid #d4b27d; border-radius: 5px;
+        }
+        .menu-primary:hover { background: linear-gradient(180deg,#d8b57e,#b58952); }
+        .menu-primary:disabled { opacity: .4; }
+        .menu-sub { color: #9c9283; font-size: 12px; line-height: 1.5; }
+        .save-list-current {
+            display: flex; align-items: center; justify-content: space-between; gap: 12px;
+            padding: 9px 12px; margin-bottom: 8px; color: #f2eadc; font-size: 14px;
+            background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.12); border-radius: 5px;
+        }
+        .save-list-head {
+            display: grid; grid-template-columns: minmax(0,1fr) 170px; gap: 12px;
+            padding: 7px 12px 6px; color: #978b7a; font-size: 12px;
+        }
+        .save-list {
+            display: flex; flex-direction: column; gap: 4px; max-height: min(48vh,420px);
+            overflow: auto; padding-right: 3px;
+        }
+        .save-row {
+            display: grid; grid-template-columns: minmax(0,1fr) 170px; gap: 12px; align-items: center;
+            width: 100%; padding: 8px 12px; text-align: left; color: #e8dfd2; font-size: 13px;
+            background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.08); border-radius: 5px;
+        }
+        .save-row:hover { background: rgba(255,255,255,.085); }
+        .save-row.on { background: rgba(190,152,92,.22); border-color: rgba(208,170,105,.5); }
+        .save-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 1.3; }
+        .save-name small { display: block; margin-top: 2px; color: #958a79; font-size: 11px; }
+        .save-date { color: #cfc5b5; font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+        .save-empty { padding: 30px 10px; color: #9b9283; font-size: 13px; text-align: center; }
+        .status { z-index: 500; }
+        @@media (max-width: 760px) {
+            .menu-brand h1 { font-size: 48px; letter-spacing: 8px; }
+            .menu-item { min-height: 56px; font-size: 19px; }
+            .menu-panel { padding: 18px; }
+            .setup-grid { grid-template-columns: 1fr; gap: 12px; }
+            .save-list-head, .save-row { grid-template-columns: minmax(0,1fr) 128px; }
+            .menu-panel-actions, .load-panel-actions { flex-direction: column; align-items: stretch; }
+        }
+        @@media (max-height: 760px) {
+            .main-menu { padding: 20px 0; }
+            .menu-brand { margin-bottom: 18px; }
+            .menu-brand h1 { font-size: 48px; }
+            .menu-item { min-height: 54px; font-size: 20px; }
+            .menu-foot { margin-top: 12px; }
+            .menu-panel { padding: 18px 22px; max-height: calc(100vh - 16px); }
+            .menu-screen .sites { max-height: 210px; }
+            .save-list { max-height: min(38vh,320px); }
+        }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <header>
+        <div>
+            <h1>语脉</h1>
+            <div class="sub">语言演化模拟器 · 学派 / 语言 / 政治</div>
+        </div>
+        <button id="btn-new" class="hidden">← 返回主菜单</button>
+    </header>
+
+    <section id="start-screen" class="menu-screen">
+        <div class="menu-seal"></div>
+
+        <div id="main-menu" class="main-menu">
+            <div class="menu-brand">
+                <div class="menu-kicker">LINGUATIDE</div>
+                <h1>语脉</h1>
+                <p>语言演化模拟器</p>
+            </div>
+            <div class="menu-actions">
+                <button type="button" id="btn-menu-new" class="menu-item">开始新的游戏</button>
+                <button type="button" id="btn-menu-load" class="menu-item">载入存档</button>
+            </div>
+        </div>
+
+        <div id="new-game-panel" class="menu-panel hidden">
+            <div class="menu-panel-head">
+                <div>
+                    <div class="menu-kicker">NEW CHRONICLE</div>
+                    <h2>开始新的游戏</h2>
+                </div>
+                <button type="button" id="btn-new-back" class="menu-back">← 返回</button>
+            </div>
+            <div class="setup-grid">
+                <div class="setup-col">
+                    <div class="menu-field">
+                        <label for="in-save-name">存档名称</label>
+                        <input id="in-save-name" maxlength="40" placeholder="给这份存档起个名字" autocomplete="off" />
+                    </div>
+                    <div class="menu-field">
+                        <label for="in-doctrine">学派主张</label>
+                        <select id="in-doctrine">
+                            <option value="TongWen">同文 · 统一官话与标准语</option>
+                            <option value="BaoYu">保育 · 保护地方词形与语支</option>
+                            <option value="TongYi">通译 · 两语相通而不必趋同</option>
+                        </select>
+                    </div>
+                    <div class="menu-field">
+                        <label for="in-challenge">世界挑战</label>
+                        <select id="in-challenge">
+                            <option value="Free">自由模式 · 不设世界挑战</option>
+                            <option value="ShuTongWen">书同文 · 所有聚落互通 ≥80</option>
+                            <option value="BabelTower">巴别塔 · 存在 3 个两两 ≤50 的聚落</option>
+                            <option value="Watcher">守望者 · 至少 10 个核心词有 3+ 词形</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="setup-col">
+                    <div class="site-head">
+                        <label>起始聚落</label>
+                        <span id="site-hint" class="menu-sub">选择主张后加载候选聚落</span>
+                    </div>
+                    <div id="site-list" class="sites"></div>
+                    <div class="actions" style="margin-top:8px">
+                        <button type="button" id="btn-sites" class="menu-small-btn">刷新候选聚落</button>
+                    </div>
+                </div>
+            </div>
+            <div class="menu-panel-actions">
+                <span class="menu-sub">存档名称不能与已有存档重复；时间只在你点击推进时流动。</span>
+                <button type="button" id="btn-start" class="menu-primary" disabled>开始游戏</button>
+            </div>
+        </div>
+
+        <div id="load-game-panel" class="menu-panel load-panel hidden">
+            <div class="menu-panel-head">
+                <div>
+                    <div class="menu-kicker">ARCHIVE</div>
+                    <h2>载入存档</h2>
+                </div>
+                <button type="button" id="btn-load-back" class="menu-back">← 返回</button>
+            </div>
+            <div class="save-list-current">
+                <span id="save-list-current">选择一份存档</span>
+                <span id="save-list-count" class="menu-sub"></span>
+            </div>
+            <div class="save-list-head"><span>文件名</span><span>日期</span></div>
+            <div id="save-list" class="save-list"></div>
+            <div class="load-panel-actions">
+                <span class="menu-sub">读档会从存档最新状态继续：历史保留，随机流与保存时连续。</span>
+                <button type="button" id="btn-load-selected" class="menu-primary" disabled>载入所选存档</button>
+            </div>
+        </div>
+    </section>
+
+    <div id="save-as-modal" class="modal hidden">
+        <div class="modal-card" style="width:min(460px,94vw)">
+            <div class="modal-head">
+                <h2>另存为</h2>
+                <button type="button" id="btn-save-as-close">关闭</button>
+            </div>
+            <div class="menu-field" style="margin-bottom:10px">
+                <label for="in-save-as-name">新存档名称</label>
+                <input id="in-save-as-name" maxlength="40" placeholder="输入新的存档名称" autocomplete="off" />
+            </div>
+            <div id="save-as-hint" class="archive-muted" style="margin-bottom:10px">另存为会生成一份新的独立存档。</div>
+            <div class="actions" style="justify-content:flex-end">
+                <button type="button" id="btn-save-as-confirm" class="cmd-primary" style="background:#2f6f8f;color:#fff;border-color:#2f6f8f">另存为</button>
+            </div>
+        </div>
+    </div>
+
+    <section id="game-screen" class="hidden">
+        <div class="topbar">
+            <span class="pill" id="top-year">年份 -</span>
+            <span class="pill" id="top-era">时代 -</span>
+            <span class="pill" id="top-world">世界 -</span>
+            <span class="pill" id="top-politics">政权 - / 战争 -</span>
+            <span class="spacer"></span>
+            <button id="btn-save">保存</button>
+            <button id="btn-save-as">另存为</button>
+            <button id="btn-load">载入其他存档</button>
+            <button id="btn-exit">退出到主界面</button>
+            <button id="btn-archive">档案</button>
+            <button id="btn-events">事件日志</button>
+            <button data-years="1">推进 1 年</button>
+            <button data-years="4">推进 4 年</button>
+        </div>
+        <div class="layout game-layout">
+            <div class="left-col">
+                <div class="card map-card">
+                    <h3>地图</h3>
+                    <div class="map-wrap"><svg id="map" viewBox="0 0 1000 1000" aria-label="世界地图"></svg>
+                        <div id="map-tip" class="map-tip"></div>
+                        <div id="map-hud" class="map-hud">
+                            <button id="map-reset" title="地图复位（回到初始视角）">地图复位</button>
+                        </div>
+                    </div>
+                    <div id="legend" class="legend"></div>
+                </div>
+                <div class="card settle-card">
+                    <h3>当前聚落</h3>
+                    <div id="settlement-panel"><span class="sub">尚未选择聚落</span></div>
+                </div>
+            </div>
+            <div class="panel right-col">
+                <div class="card">
+                    <h3>世界概览</h3>
+                    <div id="world-panel"></div>
+                </div>
+                <div class="card">
+                    <h3>角色面板</h3>
+                    <div id="school-panel"></div>
+                    <div id="result-bar" class="result-bar"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+<div id="events-modal" class="modal hidden">
+    <div class="modal-card">
+        <div class="modal-head">
+            <h2>事件日志</h2>
+            <button id="btn-close-events">关闭</button>
+        </div>
+        <div class="event-filter">
+            <input id="ev-search" placeholder="按关键词/政权/聚落筛选…" />
+            <select id="ev-type"><option value="">全部类型</option></select>
+            <select id="ev-year-range">
+                <option value="all">全部年份</option>
+                <option value="50">最近 50 年</option>
+                <option value="100">最近 100 年</option>
+                <option value="200">最近 200 年</option>
+            </select>
+            <span id="ev-count" class="sub"></span>
+        </div>
+        <div id="events-body" class="event-full"></div>
+    </div>
+</div>
+<div id="event-popup" class="modal hidden">
+    <div class="modal-card popup-card">
+        <div class="modal-head">
+            <h2 id="popup-title">重要事件</h2>
+            <button id="btn-close-popup">关闭</button>
+        </div>
+        <div id="popup-body" class="popup-body"></div>
+    </div>
+</div>
+<div id="archive-modal" class="modal hidden">
+    <div class="modal-card">
+        <div class="modal-head">
+            <h2>语言史档案</h2>
+            <button id="btn-close-archive">关闭</button>
+        </div>
+        <div id="archive-body"></div>
+    </div>
+</div>
+<div id="status" class="status"></div>
+
+<script>
+    let sessionId = null;
+    let state = null;
+    let currentWorldId = null;
+    let selectedSettlementId = null;
+    let chosenStartSite = null;
+    let startSites = [];
+    let lastEventCount = 0;
+    let lastNewEvents = [];
+    let lastMajorEvents = [];
+    let savedWorlds = [];
+    let selectedSavedWorldId = null;
+
+    function $(id) { return document.getElementById(id); }
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+    function show(msg) { const el = $('status'); el.textContent = msg; el.classList.add('show'); clearTimeout(show._t); show._t = setTimeout(function () { el.classList.remove('show'); }, 2800); }
+    function post(url, data) {
+        return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data || {}) })
+            .then(function (r) { return r.json(); })
+            .then(function (j) { if (!j.ok) throw new Error(j.error || '请求失败'); return j; });
+    }
+    function get(url) {
+        return fetch(url).then(function (r) { return r.json(); })
+            .then(function (j) { if (!j.ok) throw new Error(j.error || '请求失败'); return j; });
+    }
+
+    // ---------- 主菜单 / 存档列表 ----------
+    function updateStartButton() {
+        const saveName = ($('in-save-name').value || '').trim();
+        $('btn-start').disabled = !chosenStartSite || !saveName;
+    }
+
+    function defaultSaveName() {
+        const d = new Date();
+        const pad = function (n) { return String(n).padStart(2, '0'); };
+        return '新存档 ' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' +
+            pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+    }
+
+    function openMainMenu() {
+        $('main-menu').classList.remove('hidden');
+        $('new-game-panel').classList.add('hidden');
+        $('load-game-panel').classList.add('hidden');
+    }
+
+    function openNewGamePanel() {
+        $('main-menu').classList.add('hidden');
+        $('load-game-panel').classList.add('hidden');
+        $('new-game-panel').classList.remove('hidden');
+        window.__newSeed = randomSeed();
+        if (!$('in-save-name').value.trim()) $('in-save-name').value = defaultSaveName();
+        if (!startSites.length) loadSites();
+        updateStartButton();
+        setTimeout(function () {
+            $('in-save-name').focus();
+            $('in-save-name').select();
+        }, 50);
+    }
+
+    function openLoadPanel() {
+        $('main-menu').classList.add('hidden');
+        $('new-game-panel').classList.add('hidden');
+        $('load-game-panel').classList.remove('hidden');
+        selectedSavedWorldId = null;
+        $('save-list-current').textContent = '选择一份存档';
+        $('save-list-count').textContent = '';
+        $('btn-load-selected').disabled = true;
+        $('save-list').innerHTML = '<div class="save-empty">正在读取存档…</div>';
+        get('/Game/Worlds').then(function (res) {
+            savedWorlds = res.data || [];
+            renderSavedWorldList();
+        }).catch(function (e) {
+            savedWorlds = [];
+            $('save-list').innerHTML = '<div class="save-empty">' + esc(e.message) + '</div>';
+        });
+    }
+
+    function formatSaveDate(v) {
+        if (!v) return '—';
+        if (typeof v === 'string' && !/[zZ]|[+-]\d\d:\d\d$/.test(v)) v += 'Z';
+        const d = new Date(v);
+        if (isNaN(d.getTime())) return String(v);
+        const pad = function (n) { return String(n).padStart(2, '0'); };
+        return d.getFullYear() + '/' + pad(d.getMonth() + 1) + '/' + pad(d.getDate()) + ' ' +
+            pad(d.getHours()) + ':' + pad(d.getMinutes());
+    }
+
+    function displaySaveName(w) {
+        const raw = w.Name || w.name || '';
+        const wid = w.WorldId || '';
+        if (!raw || raw === wid || raw.indexOf('world-') === 0 || raw.indexOf('wl-') === 0)
+            return '主存档 · 第 ' + w.Year + ' 年 · ' + String(wid).slice(-4);
+        return raw;
+    }
+
+    function renderSavedWorldList() {
+        const list = $('save-list');
+        const count = savedWorlds.length;
+        $('save-list-count').textContent = count ? '共 ' + count + ' 份存档' : '';
+        if (!count) {
+            list.innerHTML = '<div class="save-empty">还没有存档。先开始一局新的游戏吧。</div>';
+            $('btn-load-selected').disabled = true;
+            return;
+        }
+        list.innerHTML = savedWorlds.map(function (w) {
+            return '<button type="button" class="save-row' + (w.WorldId === selectedSavedWorldId ? ' on' : '') +
+                '" data-world-id="' + esc(w.WorldId) + '">' +
+                '<span class="save-name">' + esc(displaySaveName(w)) +
+                '<small>第 ' + w.Year + ' 年 · ' + esc(w.Era || '') + ' · Seed ' + esc((w.Seed || '—').substring(0, 12)) + '</small></span>' +
+                '<span class="save-date">' + esc(formatSaveDate(w.LastSavedAtUtc)) + '</span></button>';
+        }).join('');
+        Array.prototype.forEach.call(list.querySelectorAll('.save-row'), function (row) {
+            row.onclick = function () { selectSavedWorld(row.getAttribute('data-world-id')); };
+            row.ondblclick = function () { loadSavedWorld(row.getAttribute('data-world-id')); };
+        });
+    }
+
+    function selectSavedWorld(worldId) {
+        selectedSavedWorldId = worldId;
+        const row = $('save-list').querySelector('.save-row[data-world-id="' + worldId + '"]');
+        Array.prototype.forEach.call($('save-list').querySelectorAll('.save-row'), function (x) {
+            x.classList.remove('on');
+        });
+        if (row) row.classList.add('on');
+        const selected = savedWorlds.filter(function (w) { return w.WorldId === worldId; })[0];
+        $('save-list-current').textContent = selected ? displaySaveName(selected) : '选择一份存档';
+        $('btn-load-selected').disabled = !worldId;
+    }
+
+    function loadSavedWorld(worldId) {
+        if (!worldId) return;
+        $('btn-load-selected').disabled = true;
+        post('/Game/LoadWorld', { worldId: worldId }).then(function (res) {
+            sessionId = res.data.sessionId;
+            state = res.data.state;
+            currentWorldId = state.worldId || worldId;
+            selectedSettlementId = state.startSettlementId;
+            lastNewEvents = [];
+            lastMajorEvents = [];
+            rememberSession();
+            $('start-screen').classList.add('hidden');
+            $('game-screen').classList.remove('hidden');
+            $('btn-new').classList.remove('hidden');
+            clearResult();
+            render();
+            show('已载入存档：' + (state.saveName || '主存档'));
+        }).catch(function (e) {
+            show(e.message);
+            $('btn-load-selected').disabled = !selectedSavedWorldId;
+        });
+    }
+
+    // 玩家不输入种子：每次开局自动生成一个随机种子（开局时与候选聚落共用同一个种子）
+    function randomSeed() {
+        const a = new Uint32Array(2);
+        try { (crypto.getRandomValues || function () { })(a); } catch (e) { }
+        if (!a[0] && !a[1]) { a[0] = Math.floor(Math.random() * 0xFFFFFFFF); a[1] = Math.floor(Math.random() * 0xFFFFFFFF); }
+        return 'seed-' + a[0].toString(36) + a[1].toString(36);
+    }
+    function currentSeed() {
+        if (!window.__newSeed) window.__newSeed = randomSeed();
+        return window.__newSeed;
+    }
+
+    function loadSites() {
+        window.__newSeed = randomSeed();
+        const seed = currentSeed();
+        const doctrine = $('in-doctrine').value;
+        chosenStartSite = null;
+        updateStartButton();
+        $('site-hint').textContent = '正在生成候选聚落…';
+        get('/Game/StartSites?seed=' + encodeURIComponent(seed) + '&doctrine=' + doctrine)
+            .then(function (res) {
+                startSites = res.data || [];
+                chosenStartSite = startSites.length ? startSites[0].SettlementId : null;
+                $('site-list').innerHTML = startSites.map(function (s) {
+                    return '<button class="site' + (s.SettlementId === chosenStartSite ? ' on' : '') +
+                        '" data-id="' + s.SettlementId + '">' + esc(s.SettlementName) + ' · ' +
+                        esc(s.Terrain) + ' · 适配×' + Number(s.Affinity).toFixed(1) + '</button>';
+                }).join('');
+                Array.prototype.forEach.call(document.querySelectorAll('.site'), function (b) {
+                    b.onclick = function () {
+                        chosenStartSite = Number(b.dataset.id);
+                        Array.prototype.forEach.call(document.querySelectorAll('.site'), function (x) { x.classList.remove('on'); });
+                        b.classList.add('on');
+                        updateStartButton();
+                    };
+                });
+                $('site-hint').textContent = startSites.length ? '已列出 ' + startSites.length + ' 个候选，请选择一个。' : '该世界没有可用聚落。';
+                updateStartButton();
+            })
+            .catch(function (e) { $('site-hint').textContent = e.message; show(e.message); });
+    }
+
+    function startGame() {
+        if (!chosenStartSite) { show('请先选择一个起始聚落'); return; }
+        const saveName = ($('in-save-name').value || '').trim();
+        if (!saveName) { show('请先为这份存档命名'); $('in-save-name').focus(); return; }
+        post('/Game/NewWorld', {
+            saveName: saveName,
+            seed: currentSeed(),
+            doctrine: $('in-doctrine').value,
+            startSettlementId: chosenStartSite,
+            challenge: $('in-challenge').value
+        }).then(function (res) {
+            sessionId = res.data.sessionId;
+            return loadState().then(function () {
+                rememberSession();
+                $('start-screen').classList.add('hidden');
+                $('game-screen').classList.remove('hidden');
+                $('btn-new').classList.remove('hidden');
+            });
+        }).catch(function (e) {
+            if (String(e.message || '').indexOf('同名') >= 0) {
+                if (confirm('已存在同名存档“' + saveName + '”，是否覆盖该存档？')) {
+                    post('/Game/NewWorld', {
+                        saveName: saveName, overwrite: true,
+                        seed: currentSeed(),
+                        doctrine: $('in-doctrine').value,
+                        startSettlementId: chosenStartSite,
+                        challenge: $('in-challenge').value
+                    }).then(function (res2) {
+                        sessionId = res2.data.sessionId;
+                        return loadState().then(function () {
+                            rememberSession();
+                            $('start-screen').classList.add('hidden');
+                            $('game-screen').classList.remove('hidden');
+                            $('btn-new').classList.remove('hidden');
+                            show('已覆盖同名存档：' + saveName);
+                        });
+                    }).catch(function (e2) { show(e2.message); });
+                } else {
+                    show('已取消：请换一个存档名称');
+                }
+                return;
+            }
+            show(e.message);
+        });
+    }
+
+    function loadState() {
+        if (!sessionId) return Promise.resolve();
+        return get('/Game/State?sessionId=' + encodeURIComponent(sessionId)).then(function (res) {
+            state = res.data;
+            if (selectedSettlementId == null) selectedSettlementId = state.startSettlementId;
+            render();
+        });
+    }
+
+    let advancing = false;
+    function advance(years) {
+        if (!sessionId || advancing) return Promise.resolve();
+        advancing = true;
+        return post('/Game/Advance', { sessionId: sessionId, years: years })
+            .then(function (res) {
+                state = res.data;
+                // 每次推进后自动保存（服务端 Advance 已写 AUTO_SAVE；再显式保存一次确保状态落盘）
+                return post('/Game/Save', { sessionId: sessionId }).then(function (sr) {
+                    state = sr.data.state;
+                    afterAdvance();
+                });
+            })
+            .catch(function (e) { show(e.message); })
+            .then(function () { advancing = false; });
+    }
+
+    // ---------- 刷新后保持当前存档 / 退出到主界面 / 另存为 ----------
+    const SS_KEY = 'linguatide.current';
+    function rememberSession() {
+        try {
+            if (!sessionId || !state) return;
+            if (state.worldId) currentWorldId = state.worldId;
+            localStorage.setItem(SS_KEY, JSON.stringify({
+                sessionId: sessionId,
+                worldId: currentWorldId || state.worldId || (state.world && state.world.WorldId),
+                saveName: state.saveName
+            }));
+        } catch (e) { /* 忽略隐私模式等 */ }
+    }
+    function clearRememberedSession() {
+        try { localStorage.removeItem(SS_KEY); } catch (e) { }
+    }
+    function readRememberedSession() {
+        try {
+            const raw = localStorage.getItem(SS_KEY);
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) { return null; }
+    }
+    function leaveToMainMenu() {
+        if (!confirm('退出到主界面会保存当前进度并离开本局（可在“载入存档”中再次进入），确定？')) return;
+        post('/Game/Exit', { sessionId: sessionId }).then(function () {
+            clearRememberedSession();
+            location.href = location.pathname;
+        }).catch(function () {
+            clearRememberedSession();
+            location.href = location.pathname;
+        });
+    }
+    function openSaveAsModal() {
+        if (!state) return;
+        // 先把当前状态写入当前存档，再另存为新存档（新存档会包含最新进度）
+        post('/Game/Save', { sessionId: sessionId }).then(function (res) {
+            state = res.data.state;
+            rememberSession();
+            render();
+            $('in-save-as-name').value = (state.saveName ? state.saveName + ' 副本' : defaultSaveName() + ' 副本');
+            $('save-as-hint').textContent = '另存为会生成一份新的独立存档；重名时会询问是否覆盖。';
+            $('save-as-modal').classList.remove('hidden');
+            setTimeout(function () { $('in-save-as-name').focus(); $('in-save-as-name').select(); }, 30);
+        }).catch(function (e) { show(e.message); });
+    }
+    function closeSaveAsModal() { $('save-as-modal').classList.add('hidden'); }
+    function doSaveAs(overwrite) {
+        const name = ($('in-save-as-name').value || '').trim();
+        if (!name) { show('请输入新存档名称'); $('in-save-as-name').focus(); return; }
+        post('/Game/SaveAs', { sessionId: sessionId, saveName: name, overwrite: !!overwrite })
+            .then(function (res) {
+                sessionId = res.data.sessionId;
+                state = res.data.state;
+                rememberSession();
+                render();
+                closeSaveAsModal();
+                show('已另存为：' + (state.saveName || name));
+            })
+            .catch(function (e) {
+                if (String(e.message || '').indexOf('同名') >= 0 && !overwrite) {
+                    if (confirm('已存在同名存档“' + name + '”，是否覆盖该存档？')) doSaveAs(true);
+                    else show('已取消另存为');
+                } else {
+                    show(e.message);
+                }
+            });
+    }
+    function resumeRememberedSession() {
+        const saved = readRememberedSession();
+        if (!saved || !saved.worldId) {
+            // URL 带 sessionId 时按旧逻辑恢复
+            const params = new URLSearchParams(location.search);
+            const resumeId = params.get('sessionId');
+            if (!resumeId) return Promise.resolve(false);
+            sessionId = resumeId;
+            return loadState().then(function () {
+                $('start-screen').classList.add('hidden');
+                $('game-screen').classList.remove('hidden');
+                $('btn-new').classList.remove('hidden');
+                rememberSession();
+                if (params.get('archive') === '1') openArchive();
+                return true;
+            }).catch(function () { sessionId = null; return false; });
+        }
+        return get('/Game/State?sessionId=' + encodeURIComponent(saved.sessionId)).then(function (res) {
+            sessionId = saved.sessionId;
+            state = res.data;
+            selectedSettlementId = state.startSettlementId;
+            rememberSession();
+            $('start-screen').classList.add('hidden');
+            $('game-screen').classList.remove('hidden');
+            $('btn-new').classList.remove('hidden');
+            render();
+            return true;
+        }).catch(function () {
+            // 服务端会话已失效（如 IIS 重启）：按存档重新读入
+            return post('/Game/LoadWorld', { worldId: saved.worldId }).then(function (res) {
+                sessionId = res.data.sessionId;
+                state = res.data.state;
+                selectedSettlementId = state.startSettlementId;
+                rememberSession();
+                $('start-screen').classList.add('hidden');
+                $('game-screen').classList.remove('hidden');
+                $('btn-new').classList.remove('hidden');
+                render();
+                return true;
+            }).catch(function () { clearRememberedSession(); return false; });
+        });
+    }
+
+    function challengeLabel(code) {
+        return ({Free:'自由模式', ShuTongWen:'书同文', BabelTower:'巴别塔', Watcher:'守望者'})[code] || code;
+    }
+
+    function openArchive() {
+        get('/Game/Archive?sessionId=' + encodeURIComponent(sessionId)).then(function (res) {
+            renderArchive(res.data);
+            $('archive-modal').classList.remove('hidden');
+        }).catch(function (e) { show(e.message); });
+    }
+
+    function renderArchive(a) {
+        let html = '<div class="archive-muted">世界线 ' + esc(a.WorldlineId) + ' · Seed ' + esc(a.Seed) +
+            ' · 第 ' + a.Year + ' 年 · 挑战 ' + esc(challengeLabel(a.Challenge)) + '</div>';
+        html += '<div class="summary"><h4>当前语言分化</h4>' + esc(a.LanguageIndex) + '</div>';
+        if (a.Ending) {
+            html += '<div class="summary"><h4>结业：' + esc(a.Ending.Outcome) + '</h4>' +
+                '<div>' + esc(a.Ending.Comment) + '</div>' +
+                '<div class="archive-muted">主张成立：' + (a.Ending.ClaimEstablished ? '是' : '否') +
+                '；' + esc(a.Ending.ClaimEvidence) + '</div>' +
+                '<div class="archive-muted">思潮存续：' + esc(a.Ending.SurvivalText) + '</div>' +
+                '<div class="archive-muted">经典遗产比例：' + (Number(a.Ending.HeritageRatio) * 100).toFixed(1) +
+                '%；单个范本最高覆盖 ' + a.Ending.MaxFormSettlements + ' 个聚落</div>' +
+                '<div class="archive-muted">世界挑战：' + (a.Ending.ChallengeMet ? '成立' : '未成立') +
+                '；' + esc(a.Ending.ChallengeDetail) + '</div></div>';
+        } else {
+            html += '<div class="summary"><h4>尚未结业</h4><div class="archive-muted">第 200 年自动生成结业三问；50/100/150 年摘要已在此处显示。</div></div>';
+        }
+        (a.Summaries || []).forEach(function (s) {
+            html += '<div class="summary"><h4>第 ' + s.Year + ' 年摘要</h4>' +
+                '<div>学派格局：' + esc(s.SchoolPattern) + '</div>' +
+                '<div>语言分化：' + esc(s.LanguageIndex) + '</div>' +
+                '<ul class="archive-list">' + (s.MajorEvents || []).map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul>' +
+                '<div class="archive-muted">下一个看点：' + esc(s.NextWatch) + '</div></div>';
+        });
+        html += '<div class="summary"><h4>重大事件</h4><ul class="archive-list">' +
+            (a.MajorEvents || []).slice(0, 12).map(function (e) { return '<li>' + esc(e) + '</li>'; }).join('') + '</ul></div>';
+        if ((a.CanonForms || []).length) {
+            html += '<div class="summary"><h4>玩家经典存续报告</h4><ul class="archive-list">' +
+                a.CanonForms.map(function (f) { return '<li>词#' + f.MeaningId + ' 「' + esc(f.Form) + '」：' +
+                    f.Settlements + ' 聚落使用；' + f.AdoptedByPolities + ' 政权采为官方标准</li>'; }).join('') + '</ul></div>';
+        }
+        if ((a.WordMuseum || []).length) {
+            html += '<div class="summary"><h4>词形博物馆（近期 20 条）</h4><ul class="archive-list">' +
+                a.WordMuseum.slice(0, 20).map(function (w) { return '<li>[' + esc(w.Category) + '] ' +
+                    esc(w.Settlement) + ' · ' + esc(w.Meaning) + '：' + esc(w.Form) + '</li>'; }).join('') + '</ul></div>';
+        }
+        html += '<div class="archive-muted">决策日志 ' + a.DecisionLogCount + ' 条；成就 ' +
+            (a.Achievements || []).length + ' 项。</div>';
+        $('archive-body').innerHTML = html;
+    }
+
+    function saveGame() {
+        post('/Game/Save', { sessionId: sessionId })
+            .then(function (res) {
+                state = res.data.state;
+                rememberSession();
+                render();
+                show('已保存 ' + (state.saveName || '当前存档') + '（第 ' + res.data.year + ' 年）');
+            }).catch(function (e) { show(e.message); });
+    }
+
+    function loadGame() {
+        post('/Game/LoadLatest', { sessionId: sessionId })
+            .then(function (res) {
+                sessionId = res.data.sessionId;
+                state = res.data.state;
+                selectedSettlementId = state.startSettlementId;
+                rememberSession();
+                render();
+                result(true, '已读档：第 ' + state.year + ' 年，Seed=' + state.world.Seed);
+                show('已读档：第 ' + state.year + ' 年');
+            }).catch(function (e) { show(e.message); });
+    }
+
+    function command(cmd, label) {
+        lastEventCount = state && state.world ? state.world.Events.length : 0;
+        return post('/Game/Command', { sessionId: sessionId, command: cmd })
+            .then(function (res) {
+                const first = res.data.results && res.data.results[0];
+                const ok = first ? first.Success !== false : false;
+                const msg = first ? (first.Message || first.Code || (ok ? '完成' : '失败')) : '无返回';
+                result(ok, (label ? '[' + label + '] ' : '') + msg + (first && first.Code ? '（' + first.Code + '）' : ''));
+                show(msg);
+                state = res.data.state;
+                render();
+            }).catch(function (e) { result(false, (label ? '[' + label + '] ' : '') + e.message); show(e.message); });
+    }
+
+    function player() {
+        if (!state || !state.world || !state.playerId) return null;
+        return state.world.Schools.filter(function (s) { return s.Id === state.playerId; })[0] || null;
+    }
+    function firstIdleAcademy() {
+        const p = player(); if (!p) return null;
+        return state.world.Houses.filter(function (h) {
+            return h.SchoolId === p.Id && h.Type === 'Academy' && h.State === 'Active' &&
+                !state.world.SchoolActions.some(function (a) {
+                    return (a.HouseId === h.Id || a.PartnerHouseId === h.Id) &&
+                        (a.State === 'Queued' || a.State === 'Active' || a.State === 'Withdrawing');
+                });
+        })[0] || null;
+    }
+    function firstPrintshop() {
+        const p = player(); if (!p) return null;
+        return state.world.Houses.filter(function (h) { return h.SchoolId === p.Id && h.Type === 'Printshop'; })[0] || null;
+    }
+    function firstRunningAction() {
+        const p = player(); if (!p) return null;
+        return state.world.SchoolActions.filter(function (a) {
+            return a.SchoolId === p.Id && (a.State === 'Active' || a.State === 'Withdrawing' || a.State === 'Queued');
+        })[0] || null;
+    }
+
+    function render() {
+        if (!state) return;
+        const world = state.world;
+        const p = player();
+        $('top-year').textContent = '年份 ' + state.year;
+        $('top-era').textContent = '时代 ' + state.era;
+        $('top-world').textContent = state.saveName ? '存档 ' + state.saveName : '主存档 · ' + String(world.WorldId || '').slice(-4);
+        $('top-world').title = '世界 ' + world.WorldId;
+        $('top-politics').textContent = '政权 ' + world.Polities.filter(function (x) { return x.Status === 'Active'; }).length +
+            ' / 战争 ' + world.Wars.filter(function (x) { return x.State === 'Active'; }).length;
+        renderMap();
+        renderSchool(p);
+        renderSettlement();
+        renderEvents();
+        renderWorld();
+        lastEventCount = (world.Events || []).length;
+    }
+    function afterAdvance() {
+        render();
+        if (lastMajorEvents.length) openEventPopup();
+        else if (lastNewEvents.length) result(true, '推进完成，新增 ' + lastNewEvents.length + ' 条事件，无重要事件');
+        else clearResult();
+    }
+
+    // ---------- v1.12 前端辅助 ----------
+    const DOCTRINE_NAME = { TongWen: '同文', BaoYu: '保育', TongYi: '通译' };
+    const DOCTRINE_DESC = { TongWen: '统一官话与标准语', BaoYu: '保护地方词形与语支', TongYi: '两语相通而不必趋同' };
+    const HOUSE_NAME = { Academy: '书院', Printshop: '印坊', Radio: '电台' };
+    const HOUSE_STATE = { Building: '建造中', Active: '启用', Underground: '地下', Seized: '被查封', Suspended: '停摆', Destroyed: '已毁' };
+    const ACTION_NAME = { TongWenLecture: '顺化讲学', ReverseLecture: '逆化讲学', Conserve: '保育', Translate: '通译', Print: '传抄', Broadcast: '播送' };
+    const ACTION_STATE = { Queued: '排队', Active: '进行中', Withdrawing: '撤收中', Ended: '已结束' };
+    const ERA_NAME = { Oral: '口传', Script: '文字', Print: '印刷', Broadcast: '广播' };
+    const LOBBY = { cooldown: 5, base: 0.10, standingDiv: 200, supportDiv: 800, featureBonus: 0.10, otherCanonPenalty: 0.20, warPenalty: 0.10, min: 0.05, max: 0.85 };
+    const MATCH_TRAITS = { TongWen: ['Martial', 'Builder'], BaoYu: ['Inclusive'], TongYi: ['Mercantile'] };
+    const POLITY_COLORS = ['#7aa6c2', '#b98860', '#7fb08e', '#a98bc2', '#c79a6a', '#8fa9bf', '#b09a8c', '#86b0ae'];
+
+    function me() {
+        if (!state || !state.world || !state.playerId) return null;
+        return state.world.Schools.filter(function (s) { return s.Id === state.playerId; })[0] || null;
+    }
+    function val(id) { const el = $(id); return el ? el.value : ''; }
+    function polityName(id) { const p = state.world.Polities.filter(function (x) { return x.Id === id; })[0]; return p ? p.Name : '#' + id; }
+    function settlementName(id) { const s = state.world.Settlements.filter(function (x) { return x.Id === id; })[0]; return s ? s.Name : '#' + id; }
+    function polityColor(id) {
+        const active = state.world.Polities.filter(function (p) { return p.Status === 'Active'; }).sort(function (a, b) { return a.Id - b.Id; });
+        const idx = active.findIndex(function (p) { return p.Id === id; });
+        if (idx >= 0) return POLITY_COLORS[idx % POLITY_COLORS.length];
+        return '#6b5b49';
+    }
+    function result(ok, msg) {
+        const el = $('result-bar'); if (!el) return;
+        el.className = 'result-bar ' + (ok ? 'ok' : 'err');
+        el.textContent = (ok ? '✓ ' : '✗ ') + msg;
+    }
+    function clearResult() { const el = $('result-bar'); if (el) { el.className = 'result-bar'; el.textContent = ''; } }
+
+    // ---------- 地图：无地形底色；政权领土浅色块 + 政权界 + 地形着色的聚落点 + 通路；支持缩放与拖动 ----------
+    // 聚落点内部颜色按地形区分（TERRAIN_FILL）；无人区不在任何政权内，canvas 无主处留白。
+    const MAP_BG = '#efe7d8';
+    const TERRAIN_FILL = {
+        Plain: '#3fb54a', Valley: '#2f6fd0', Coast: '#20b6c4',
+        Hills: '#d98a2b', Wetland: '#7b6a2a', Island: '#e8c22a'
+    };
+    const TERRAIN_NAMES = { Wild: '无人区', Plain: '平原', Valley: '河谷', Coast: '海岸', Hills: '丘陵', Wetland: '湿地', Island: '海岛' };
+    const MAP_MIN = 0.8, MAP_MAX = 6;
+    let mapView = { k: 1, x: 0, y: 0 };  // 以 viewBox 为单位：应用变换后可见区域左上角 (x,y)，缩放倍数 k
+
+    // 视口：以 viewBox 表示整张地图（0 0 1000 1000），缩放只用 #map-view 的 transform，
+    // 不再同时改 viewBox（之前"transform + viewBox 双缩放"会叠成 2 倍以上，复位后仍是放大态）。
+    function applyMapView() {
+        const g = document.getElementById('map-view');
+        if (g) g.setAttribute('transform', 'translate(' + (-mapView.x) + ' ' + (-mapView.y) + ') scale(' + mapView.k + ')');
+    }
+    function syncMapAspect() {
+        // viewBox 固定为整图，宽高留白由 SVG 默认 preserveAspectRatio="xMidYMid meet" 处理
+        applyMapView();
+    }
+    function resetMapView() {
+        mapView = { k: 1, x: 0, y: 0 };
+        const g = document.getElementById('map-view');
+        if (g) g.setAttribute('transform', 'translate(0 0) scale(1)');
+        const svg = document.getElementById('map');
+        if (svg) svg.setAttribute('viewBox', '0 0 1000 1000');
+        applyMapView();
+    }
+    function zoomMapBy(factor, cx, cy) {
+        const size = 1000 / mapView.k;
+        if (cx === undefined) { cx = mapView.x + size / 2; cy = mapView.y + size / 2; }
+        const k2 = Math.max(MAP_MIN, Math.min(MAP_MAX, mapView.k * factor));
+        const ratio = mapView.k / k2;
+        mapView.x = cx - (cx - mapView.x) * ratio;
+        mapView.y = cy - (cy - mapView.y) * ratio;
+        mapView.k = k2;
+        applyMapView();
+    }
+    function installMapControls() {
+        const svg = document.getElementById('map');
+        syncMapAspect();
+        let dragging = false, moved = false, sx = 0, sy = 0, mvx = 0, mvy = 0;
+        function unitPerPx() {
+            const r = svg.getBoundingClientRect();
+            if (r.width <= 0 || r.height <= 0) return 1;
+            // viewBox 恒 1000×1000 且 preserveAspectRatio=meet：实际占据的边长 = min(w,h)，每屏像素 = 1000 / min(w,h)（单位为 viewBox 坐标）
+            return 1000 / Math.min(r.width, r.height);
+        }
+        window.addEventListener('resize', syncMapAspect);
+        svg.addEventListener('wheel', function (e) {
+            e.preventDefault();
+            const r = svg.getBoundingClientRect();
+            const cx = mapView.x + (e.clientX - r.left) * unitPerPx();
+            const cy = mapView.y + (e.clientY - r.top) * unitPerPx();
+            zoomMapBy(e.deltaY < 0 ? 1.15 : 1 / 1.15, cx, cy);
+        }, { passive: false });
+        svg.addEventListener('mousedown', function (e) {
+            if (e.button !== 0) return;
+            if (e.target.closest && (e.target.closest('.node') || e.target.closest('.map-hud'))) return;
+            dragging = true; moved = false; sx = e.clientX; sy = e.clientY; mvx = mapView.x; mvy = mapView.y;
+            svg.classList.add('dragging');
+        });
+        window.addEventListener('mousemove', function (e) {
+            if (!dragging) return;
+            const dx = e.clientX - sx, dy = e.clientY - sy;
+            if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+            const k = unitPerPx();
+            mapView.x = mvx - dx * k; mapView.y = mvy - dy * k;
+            applyMapView();
+        });
+        window.addEventListener('mouseup', function () { if (dragging) { dragging = false; svg.classList.remove('dragging'); } });
+        svg.addEventListener('click', function (e) {
+            if (e.target && e.target.closest && e.target.closest('.map-hud')) return;
+            if (moved) { moved = false; e.stopPropagation(); e.preventDefault(); }
+        }, true);
+        svg.addEventListener('dblclick', function (e) {
+            const r = svg.getBoundingClientRect();
+            const cx = mapView.x + (e.clientX - r.left) * unitPerPx();
+            const cy = mapView.y + (e.clientY - r.top) * unitPerPx();
+            zoomMapBy(1.6, cx, cy);
+        });
+        const zr = document.getElementById('map-reset');
+        if (zr) {
+            zr.onclick = function (e) { e.stopPropagation(); e.preventDefault(); resetMapView(); };
+            zr.addEventListener('mousedown', function (e) { e.stopPropagation(); e.preventDefault(); });
+            zr.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+            zr.addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
+        }
+    }
+
+    // 选中聚落：只改选中样式（不重建地图），保留当前缩放/平移
+    let selectedNodeId = null;
+    function selectSettlement(sid) {
+        if (selectedNodeId != null) {
+            const prev = document.querySelector('#map .node[data-sid="' + selectedNodeId + '"]');
+            if (prev) {
+                const old = prev.querySelectorAll('.sel-ring');
+                Array.prototype.forEach.call(old, function (el) { el.remove(); });
+            }
+        }
+        selectedNodeId = sid;
+        selectedSettlementId = sid;
+        const node = document.querySelector('#map .node[data-sid="' + sid + '"]');
+        if (node) {
+            const firstCircle = node.querySelector('circle');
+            const r = firstCircle ? parseFloat(firstCircle.getAttribute('r')) : 10;
+            const radius = Math.max(5, r - 2.2);
+            const ringHtml = '<circle class="sel-ring" cx="' + node.dataset.x + '" cy="' + node.dataset.y + '" r="' + (radius + 11).toFixed(1) + '" fill="none" stroke="#d08a1e" stroke-width="2.4" stroke-dasharray="5 3" opacity=".95"/>' +
+                '<circle class="sel-ring" cx="' + node.dataset.x + '" cy="' + node.dataset.y + '" r="' + (radius + 5).toFixed(1) + '" fill="rgba(255,214,102,.28)" stroke="#d08a1e" stroke-width="3.5"/>';
+            node.insertAdjacentHTML('afterbegin', ringHtml);
+            const circles = node.querySelectorAll('circle');
+            if (circles.length >= 4) circles[3].setAttribute('stroke-width', '3.5');
+            const nameEl = node.querySelector('text');
+            if (nameEl) { nameEl.setAttribute('font-size', '13'); nameEl.setAttribute('font-weight', 'bold'); }
+        }
+        renderSettlement();
+        renderSchool(me());
+    }
+
+    function renderMap() {
+        selectedNodeId = selectedSettlementId;
+        const world = state.world;
+        const active = world.Polities.filter(function (p) { return p.Status === 'Active'; });
+        const settled = world.Settlements.filter(function (s) { return s.Status === 'Active'; });
+        let html = '<g id="map-view">';
+        // 1) 无地形底色：先铺整块画布底色；无人区不在任何政权内，保持画布本色
+        html += '<rect x="0" y="0" width="1000" height="1000" fill="' + MAP_BG + '"/>';
+        // 2) 政权领土：按"最近聚落"给每个格子打政权标签，再做**连通性修正**——
+        //    每个政权（含其代表的颜色）必须连成一块；被别的政权叶子式包住的飞地/孤岛
+        //    改归最近的相邻政权，保证色块之间无边相接即"连续无飞地"。
+        const size = 1000, cell = 20, n = size / cell;
+        const gx = [], gy = [];
+        for (let i = 0; i < n; i++) { gx.push(i * cell + cell / 2); gy.push(i * cell + cell / 2); }
+        const nearest = new Int16Array(n * n).fill(-1);
+        for (let y = 0; y < n; y++) {
+            for (let x = 0; x < n; x++) {
+                let best = -1, bd = 1e18;
+                for (let k = 0; k < settled.length; k++) {
+                    const s = settled[k];
+                    const dx = gx[x] - s.X, dy = gy[y] - s.Y;
+                    const d = dx * dx + dy * dy;
+                    if (d < bd) { bd = d; best = s.Id; }
+                }
+                nearest[y * n + x] = best;
+            }
+        }
+        const byId = {};
+        world.Settlements.forEach(function (s) { byId[s.Id] = s; });
+        const polIdx = {};
+        active.forEach(function (p, i) { polIdx[p.Id] = i; });
+        // 初始：每格 → 最近聚落所属政权（0 = 无，即无人区）
+        const cellPol = new Uint16Array(n * n);
+        for (let y = 0; y < n; y++) {
+            for (let x = 0; x < n; x++) {
+                const sid = nearest[y * n + x];
+                if (sid < 0) continue;
+                const s = byId[sid];
+                cellPol[y * n + x] = (polIdx[s.PolityId] !== undefined ? polIdx[s.PolityId] : 0) + 1;
+            }
+        }
+        // 2a) 连通性修正：BFS 找同政权连通块；每政权保留**含该政权聚落最多**的块（不单看格数），
+        //     其余小块（飞地）整体并入相邻政权（按周长接触最多者），逐轮直至每政权只剩一块。
+        (function connectPolities() {
+            // 每格最近聚落（= 该格归属的"种子聚落"）所属政权即 cellPol；含该政权聚落数按种子聚落计数。
+            // 我们统计每个连通块所含的"种子聚落"（nearest 格中最近的聚落）数量：
+            const seedOfCell = nearest;
+            const nb = [1, -1, n, -n];
+            for (let round = 0; round < 80; round++) {
+                // 分块
+                const comp = new Int32Array(n * n).fill(-1);
+                const compPol = [], compCells = [], compSize = [];
+                let cc = 0;
+                for (let i = 0; i < n * n; i++) {
+                    if (cellPol[i] === 0 || comp[i] >= 0) continue;
+                    const p = cellPol[i];
+                    const q = [i]; comp[i] = cc; let start = 0;
+                    const list = [i];
+                    while (start < q.length) {
+                        const cur = q[start++];
+                        const cx = cur % n, cy = (cur - cx) / n;
+                        for (let d = 0; d < 4; d++) {
+                            const nx = cx + (d === 0 ? 1 : d === 1 ? -1 : 0);
+                            const ny = cy + (d === 2 ? 1 : d === 3 ? -1 : 0);
+                            if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+                            const ni = ny * n + nx;
+                            if (cellPol[ni] !== p || comp[ni] >= 0) continue;
+                            comp[ni] = cc; q.push(ni); list.push(ni);
+                        }
+                    }
+                    compPol.push(p); compCells.push(list); compSize.push(list.length);
+                    cc++;
+                }
+                // 每块统计"含多少本政权聚落"：每个聚落取其 Voronoi 区中第一个落在（当前政权）块里的格计一次
+                const compSeeds = [];
+                for (let c = 0; c < cc; c++) compSeeds.push(0);
+                const seedDone = {};
+                for (let i = 0; i < n * n; i++) {
+                    const sid = nearest[i];
+                    if (sid < 0 || seedDone[sid]) continue;
+                    const cs = comp[i];
+                    if (cs < 0) continue;
+                    seedDone[sid] = 1;
+                    compSeeds[cs]++;
+                }
+                const bestComp = {}; // polity -> comp index (max seeds, tie → max size)
+                for (let c = 0; c < cc; c++) {
+                    const p = compPol[c];
+                    if (bestComp[p] === undefined) { bestComp[p] = c; continue; }
+                    const prev = bestComp[p];
+                    if (compSeeds[c] > compSeeds[prev] || (compSeeds[c] === compSeeds[prev] && compSize[c] > compSize[prev])) bestComp[p] = c;
+                }
+                let changed = false;
+                for (let c = 0; c < cc; c++) {
+                    const p = compPol[c];
+                    if (bestComp[p] === c) continue;
+                    // 小块：统计与各相邻政权接触的边数
+                    const touch = {};
+                    for (let k = 0; k < compCells[c].length; k++) {
+                        const cur = compCells[c][k];
+                        const cx = cur % n, cy = (cur - cx) / n;
+                        for (let d = 0; d < 4; d++) {
+                            const nx = cx + (d === 0 ? 1 : d === 1 ? -1 : 0);
+                            const ny = cy + (d === 2 ? 1 : d === 3 ? -1 : 0);
+                            if (nx < 0 || ny < 0 || nx >= n || ny >= n) continue;
+                            const np = cellPol[ny * n + nx];
+                            if (np === 0 || np === p) continue;
+                            touch[np] = (touch[np] || 0) + 1;
+                        }
+                    }
+                    let to = 0, best = -1;
+                    Object.keys(touch).forEach(function (k) { if (touch[k] > best) { best = touch[k]; to = Number(k); } });
+                    if (to) {
+                        for (let k = 0; k < compCells[c].length; k++) cellPol[compCells[c][k]] = to;
+                        changed = true;
+                    }
+                }
+                if (!changed) break;
+            }
+        })();
+        // 政权色块：按政权聚合
+        const rects = {};
+        for (let y = 0; y < n; y++) {
+            for (let x = 0; x < n; x++) {
+                const c = cellPol[y * n + x];
+                if (!c) continue;
+                const color = POLITY_COLORS[(c - 1) % POLITY_COLORS.length];
+                if (!rects[color]) rects[color] = [];
+                rects[color].push(x + ',' + y);
+            }
+        }
+        // 政权界线
+        let polityBorders = '';
+        for (let y = 0; y < n; y++) {
+            for (let x = 0; x < n; x++) {
+                const idx = y * n + x;
+                const c = cellPol[idx];
+                if (!c) continue;
+                if (x + 1 < n) {
+                    const r = cellPol[idx + 1];
+                    if (r && r !== c) polityBorders += 'M' + ((x + 1) * cell) + ',' + (y * cell) + 'v' + cell + ' ';
+                }
+                if (y + 1 < n) {
+                    const d = cellPol[idx + n];
+                    if (d && d !== c) polityBorders += 'M' + (x * cell) + ',' + ((y + 1) * cell) + 'h' + cell + ' ';
+                }
+            }
+        }
+        html += '<g id="pol-layer">';
+        Object.keys(rects).forEach(function (color) {
+            html += '<path d="' + rects[color].map(function (rc) { return 'M' + (rc.split(',')[0] * cell) + ',' + (rc.split(',')[1] * cell) + 'h' + cell + 'v' + cell + 'h-' + cell + 'z'; }).join('') + '" fill="' + color + '" fill-opacity="0.62" stroke="' + color + '" stroke-opacity=".35" stroke-width="0.8"/>';
+        });
+        if (polityBorders) html += '<path d="' + polityBorders + '" stroke="#4a3b28" stroke-width="2" stroke-opacity=".85" fill="none" stroke-linejoin="round"/>';
+        html += '</g>';
+        // 通路
+        const atWar = {};
+        world.Wars.filter(function (w) { return w.State === 'Active'; }).forEach(function (w) {
+            const parts = world.WarParticipants.filter(function (x) { return x.WarId === w.Id && x.Active; });
+            parts.forEach(function (a) { parts.forEach(function (b) { if (a.Side !== b.Side) atWar[a.PolityId + '|' + b.PolityId] = true; }); });
+        });
+        world.Routes.forEach(function (r) {
+            const a = world.Settlements.filter(function (s) { return s.Id === r.FromSettlementId; })[0];
+            const b = world.Settlements.filter(function (s) { return s.Id === r.ToSettlementId; })[0];
+            if (!a || !b) return;
+            let stroke = '#4a3b28', w = 2.2, dash = '', op = '.85';
+            if (a.PolityId !== b.PolityId) { stroke = '#2f2418'; w = 3.2; }
+            if (atWar[a.PolityId + '|' + b.PolityId]) { stroke = '#c0261a'; w = 3.6; dash = ' stroke-dasharray="7 4"'; op = '.95'; }
+            html += '<line x1="' + a.X + '" y1="' + a.Y + '" x2="' + b.X + '" y2="' + b.Y + '" stroke="' + stroke + '" stroke-width="' + w + '"' + dash + ' opacity="' + op + '" stroke-linecap="round" />';
+        });
+        // 聚落
+        const p = me();
+        const houseAt = {};
+        if (p) world.Houses.filter(function (h) { return h.SchoolId === p.Id && h.State !== 'Destroyed'; }).forEach(function (h) { houseAt[h.SettlementId] = h; });
+        world.Settlements.forEach(function (s) {
+            if (s.Status !== 'Active') return;
+            const selected = s.Id === selectedSettlementId;
+            const radius = 5 + Math.min(7, Math.sqrt(s.Population + 1) * 0.45);
+            // 聚落点：内部颜色 = 地形；外圈描边 = 所属政权色；人口由半径表达
+            const tFill = TERRAIN_FILL[s.Terrain] || '#8a8a8a';
+            const ring = polityColor(s.PolityId);
+            html += '<g class="node' + (selected ? ' selected' : '') + '" data-sid="' + s.Id + '" data-x="' + s.X + '" data-y="' + s.Y + '" style="cursor:pointer">' +
+                (selected ? '<circle cx="' + s.X + '" cy="' + s.Y + '" r="' + (radius + 11).toFixed(1) + '" fill="none" stroke="#d08a1e" stroke-width="2.4" stroke-dasharray="5 3" opacity=".95"/>' +
+                            '<circle cx="' + s.X + '" cy="' + s.Y + '" r="' + (radius + 5).toFixed(1) + '" fill="rgba(255,214,102,.28)" stroke="#d08a1e" stroke-width="3.5"/>' : '') +
+                '<circle cx="' + s.X + '" cy="' + s.Y + '" r="' + (radius + 2.2).toFixed(1) + '" fill="#fffaf2" opacity="' + (selected ? '1' : '.9') + '"/>' +
+                '<circle cx="' + s.X + '" cy="' + s.Y + '" r="' + radius.toFixed(1) + '" fill="' + tFill + '" stroke="' + ring + '" stroke-width="' + (selected ? 3.5 : 2.6) + '" />' +
+                (houseAt[s.Id] ? '<circle cx="' + (s.X + radius + 5) + '" cy="' + (s.Y - radius - 3) + '" r="4" fill="#2c7a3f" stroke="#fff" stroke-width="1.2"/>' : '') +
+                '<text x="' + (s.X + 2) + '" y="' + (s.Y + radius + 13) + '" font-size="' + (selected ? 13 : 11) + '" fill="#2d2924" stroke="#fffaf0" stroke-width="2.6" paint-order="stroke" text-anchor="middle" font-weight="' + (selected || s.PolityId === (p ? p.StartSettlementId : -1) ? 'bold' : 'normal') + '">' + esc(s.Name) + '</text>' +
+                '<text x="' + s.X + '" y="' + (s.Y - radius - 7) + '" font-size="10" fill="#4a3f31" text-anchor="middle" stroke="#fffaf0" stroke-width="2" paint-order="stroke">' + s.Population + '</text>' +
+                '</g>';
+        });
+        html += '</g>'; // map-view
+        $('map').innerHTML = html;
+        syncMapAspect();
+        Array.prototype.forEach.call(document.querySelectorAll('#map .node'), function (n) {
+            n.onclick = function () { selectSettlement(Number(n.dataset.sid)); };
+            n.onmouseenter = function () {
+                const s = world.Settlements.filter(function (x) { return x.Id === Number(n.dataset.sid); })[0];
+                if (!s) return;
+                const tip = $('map-tip'); tip.style.display = 'block';
+                tip.textContent = s.Name + ' · ' + polityName(s.PolityId) + ' · 人口 ' + s.Population;
+            };
+            n.onmouseleave = function () { $('map-tip').style.display = 'none'; };
+        });
+        $('legend').innerHTML = '<div class="legend-row">' + active.map(function (p) {
+            return '<span class="pol"><span class="sw" style="background:' + polityColor(p.Id) + '"></span>' + esc(p.Name) + '</span>';
+        }).join('') + '</div>' +
+            '<div class="legend-row">' +
+            Object.keys(TERRAIN_FILL).map(function (t) {
+                return '<span class="pol"><span class="sw dot" style="background:' + TERRAIN_FILL[t] + '"></span>' + TERRAIN_NAMES[t] + '</span>';
+            }).join('') +
+            '<span class="pol"><span class="sw line road"></span>道路</span>' +
+            '<span class="pol"><span class="sw line cross"></span>跨国道路</span>' +
+            '<span class="pol"><span class="sw line war"></span>交战道路</span>' +
+            '<span class="pol"><span class="sw line thick"></span>政权界</span></div>';
+    }
+
+    // ---------- 角色面板 ----------
+    function renderSchool(p) {
+        if (!p) { $('school-panel').innerHTML = '<span class="sub">学派已不在册</span>'; return; }
+        const world = state.world;
+        const doctrine = DOCTRINE_NAME[p.Doctrine] || p.Doctrine;
+        const start = world.Settlements.filter(function (s) { return s.Id === p.StartSettlementId; })[0];
+        const startPol = start ? world.Polities.filter(function (x) { return x.Id === start.PolityId; })[0] : null;
+        const canon = world.Canons.filter(function (c) { return c.SchoolId === p.Id; })[0];
+        const houses = world.Houses.filter(function (h) { return h.SchoolId === p.Id && h.State !== 'Destroyed'; }).sort(function (a, b) { return a.Id - b.Id; });
+        const actions = world.SchoolActions.filter(function (a) { return a.SchoolId === p.Id && (a.State === 'Active' || a.State === 'Withdrawing' || a.State === 'Queued'); });
+        const pendingRevs = world.CanonRevisions.filter(function (r) { return r.SchoolId === p.Id && r.State === 'Pending'; });
+        const supports = world.SchoolSupports.filter(function (x) { return x.SchoolId === p.Id && x.Value > 0.05; }).sort(function (a, b) { return b.Value - a.Value; });
+        const activePols = world.Polities.filter(function (x) { return x.Status === 'Active'; });
+        const activeSchools = world.Schools.filter(function (s) { return s.Status === 'Active'; });
+        const standing = Number(p.Standing).toFixed(1);
+        const cap = state.capacity, used = state.usedCapacity;
+        let html = '<div class="role-head"><div><h3>' + esc(p.Name) + '</h3><span class="role-doctrine">' + doctrine + ' · ' + (DOCTRINE_DESC[p.Doctrine] || '') + '</span></div>' +
+            '<span class="role-doctrine">' + esc(p.Status === 'Active' ? '在册' : p.Status === 'Marginalized' ? '边缘化' : '历史') + '</span></div>' +
+            '<div class="role-sub">起始聚落 ' + (start ? esc(start.Name) : '-') + (startPol ? '（' + esc(startPol.Name) + '）' : '') + ' · 立派第 ' + p.FoundedYear + ' 年</div>';
+
+        html += '<div class="meter"><span class="label">名望</span><span class="bar"><i style="width:' + Math.min(100, p.Standing) + '%"></i></span><span class="num">' + standing + ' / 100</span></div>' +
+            '<div class="meter"><span class="label">容量</span><span class="bar"><i style="width:' + (cap > 0 ? Math.min(100, used / cap * 100) : 0) + '%"></i></span><span class="num">' + used + ' / ' + cap + '</span></div>' +
+            '<div class="meter"><span class="label">支持人口</span><span class="num" style="width:auto">' + (state.supportPopulation !== undefined ? Number(state.supportPopulation).toFixed(1) : '-') + '</span></div>';
+
+        html += '<div class="role-grid">' +
+            '<div class="kv"><span>经典版本</span><span>' + (canon ? 'v' + canon.CurrentVersion : '—') + '</span></div>' +
+            '<div class="kv"><span>待立说</span><span>' + (pendingRevs.length ? pendingRevs.map(function (r) { return '#' + r.Id + '（' + r.DueYear + ' 年生效）'; }).join('、') : '无') + '</span></div>' +
+            '<div class="kv"><span>在册学派</span><span>' + activeSchools.length + ' / 4</span></div>' +
+            '<div class="kv"><span>院舍</span><span>' + houses.length + ' 所</span></div>' +
+            '</div>';
+
+        // 资产：院舍
+        html += '<div class="sec-title">院舍与行动</div>';
+        if (!houses.length) html += '<div class="asset-row"><span class="sub">尚无院舍</span></div>';
+        houses.forEach(function (h) {
+            const st = h.State === 'Active' ? 'ok' : h.State === 'Destroyed' || h.State === 'Seized' ? 'bad' : '';
+            const acts = actions.filter(function (a) { return a.HouseId === h.Id || a.PartnerHouseId === h.Id; });
+            html += '<div class="asset-row"><span>' + HOUSE_NAME[h.Type] + ' · ' + settlementName(h.SettlementId) + ' #' + h.Id + (acts.length ? ' <span class="tag">' + acts.map(function (a) { return ACTION_NAME[a.Type] + '·' + ACTION_STATE[a.State]; }).join('、') + '</span>' : '') + '</span>' +
+                '<span><span class="tag ' + st + '">' + HOUSE_STATE[h.State] + '</span> <a data-sel="' + h.SettlementId + '">查看聚落</a></span></div>';
+        });
+
+        // 信众
+        html += '<div class="sec-title">信众（支持度，前 5 个聚落）</div>';
+        if (!supports.length) html += '<div class="asset-row"><span class="sub">暂无信众</span></div>';
+        supports.slice(0, 5).forEach(function (x) { html += '<div class="asset-row"><span>' + settlementName(x.SettlementId) + '</span><span>' + Number(x.Value).toFixed(1) + '</span></div>'; });
+        if (supports.length > 5) html += '<div class="asset-row"><span class="sub">其余 ' + (supports.length - 5) + ' 个聚落</span></div>';
+
+        // 可做之事
+        html += '<div class="sec-title">可做之事（作用于当前选中的聚落 / 政权）</div>';
+        const selId = selectedSettlementId;
+        const sel = world.Settlements.filter(function (s) { return s.Id === selId; })[0];
+        html += '<div class="cmd"><span class="name">建院舍</span><div class="btns">';
+        if (!sel) html += '<span class="sub">先在地图上选中一个聚落</span>';
+        else {
+            const pol = world.Polities.filter(function (x) { return x.Id === sel.PolityId; })[0];
+            const sup = (world.SchoolSupports.filter(function (x) { return x.SchoolId === p.Id && x.SettlementId === sel.Id; })[0] || { Value: 0 }).Value;
+            const hasPermit = world.LanguageCommissions ? world.LanguageCommissions.some(function (c) { return c.SchoolId === p.Id && c.PolityId === sel.PolityId && c.Active; }) : false;
+            const suppressed = world.SchoolPolityRelations && world.PolityLanguageActions ? world.PolityLanguageActions.some(function (a) { return a.PolityId === sel.PolityId && a.Type === 'Suppress' && a.State === 'Active' && a.TargetSchoolId === p.Id; }) : false;
+            const allowed = sup >= 20 || hasPermit || sel.AutonomyLevel >= 2 || sel.IsBlockaded;
+            const lectureSlot = world.Houses.some(function (h) { return h.SchoolId === p.Id && h.SettlementId === sel.Id && h.Type === 'Academy' && h.State !== 'Destroyed'; });
+            const mediaSlot = world.Houses.some(function (h) { return h.SettlementId === sel.Id && (h.Type === 'Printshop' || h.Type === 'Radio') && h.State !== 'Destroyed'; });
+            const reasons = [];
+            if (sel.Population < 30) reasons.push('人口不足 30');
+            if (suppressed) reasons.push('该政权已镇压本派');
+            if (!allowed) reasons.push('无支持/许可/自治（支持 ' + Number(sup).toFixed(1) + ' < 20）');
+            const canAcademy = sel.Population >= 30 && !suppressed && allowed && !lectureSlot;
+            const canMedia = sel.Population >= 30 && !suppressed && allowed && !mediaSlot;
+            const canRadio = canMedia && state.year >= 240;
+            html += '<button class="primary" data-cmd="house:Academy"' + (canAcademy ? '' : ' disabled') + '>建书院（' + esc(sel.Name) + '）</button>' +
+                '<button data-cmd="house:Printshop"' + (canMedia ? '' : ' disabled') + '>建印坊</button>' +
+                '<button data-cmd="house:Radio"' + (canRadio ? '' : ' disabled') + '>建电台' + (state.year < 240 ? '（240 年后）' : '') + '</button>';
+            if (reasons.length) html += '<span class="why">' + reasons.join('；') + (lectureSlot ? '；该聚落已有本派书院' : '') + '</span>';
+        }
+        html += '</div></div>';
+
+        // 行动（按选中聚落的院舍）
+        html += '<div class="cmd"><span class="name">启动行动</span><div class="btns">';
+        const selHouses = houses.filter(function (h) { return sel && h.SettlementId === sel.Id && h.State === 'Active'; });
+        if (!selHouses.length) html += '<span class="sub">选中聚落没有可用的本派院舍</span>';
+        selHouses.forEach(function (h) {
+            if (h.Type === 'Academy') {
+                const busy = actions.some(function (a) { return a.HouseId === h.Id || a.PartnerHouseId === h.Id; });
+                html += '<button data-act="TongWenLecture:' + h.Id + '"' + (busy ? ' disabled' : '') + '>顺化讲学</button>' +
+                    '<button data-act="ReverseLecture:' + h.Id + '"' + (busy ? ' disabled' : '') + '>逆化讲学</button>' +
+                    '<button data-act="Conserve:' + h.Id + '"' + (busy ? ' disabled' : '') + '>保育</button>';
+            } else if (h.Type === 'Printshop') {
+                html += '<button data-act="Print:' + h.Id + '">传抄</button>';
+            } else if (h.Type === 'Radio') {
+                html += '<button data-act="Broadcast:' + h.Id + '">播送</button>';
+            }
+        });
+        html += '</div></div>';
+
+        // 停止行动
+        if (actions.length) {
+            html += '<div class="cmd"><span class="name">进行中</span><div class="btns">' + actions.map(function (a) {
+                return ACTION_NAME[a.Type] + '（' + settlementName(a.SettlementId) + '，' + ACTION_STATE[a.State] + '）<button data-stop="' + a.Id + '">停止</button>';
+            }).join(' ') + '</div></div>';
+        }
+
+        // 立说
+        html += '<div class="cmd"><span class="name">立说</span><div class="btns">';
+        if (state.revisionSuggestion) {
+            const rs = state.revisionSuggestion;
+            const m = world.Meanings.filter(function (x) { return x.Id === rs.meaningId; })[0];
+            html += '<button class="primary" data-revise="' + rs.meaningId + ':' + rs.sourceSettlementId + '">立说 · 采用本地词形「' + esc(m ? m.Name : '词#' + rs.meaningId) + '」（名望 −10，需 1 格容量，3 年后生效）</button>';
+        } else html += '<span class="sub">当前经典与本地词库一致，无需立说</span>';
+        html += '</div></div>';
+
+        // 游说政权
+        html += '<div class="cmd"><span class="name">游说</span><div class="btns">';
+        activePols.forEach(function (pol) {
+            const rel = (world.SchoolLobbies || []).filter(function (l) { return l.SchoolId === p.Id && l.PolityId === pol.Id; })[0];
+            const cd = rel && rel.LastAttemptYear != null ? Math.max(0, LOBBY.cooldown - (state.year - rel.LastAttemptYear)) : 0;
+            const supportPop = supports.filter(function (x) {
+                const st = world.Settlements.filter(function (s) { return s.Id === x.SettlementId; })[0];
+                return st && st.PolityId === pol.Id;
+            }).reduce(function (sum, x) { const st = world.Settlements.filter(function (s) { return s.Id === x.SettlementId; })[0]; return sum + (st ? st.Population * x.Value / 100 : 0); }, 0);
+            const hasHouse = world.Houses.some(function (h) { return h.SchoolId === p.Id && h.State !== 'Destroyed' && world.Settlements.some(function (s) { return s.Id === h.SettlementId && s.PolityId === pol.Id; }); });
+            let chance = LOBBY.base + p.Standing / LOBBY.standingDiv + supportPop / LOBBY.supportDiv;
+            const culture = world.Cultures.filter(function (c) { return c.Id === pol.StateCultureId; })[0];
+            const mt = MATCH_TRAITS[p.Doctrine] || [];
+            if (culture && (mt.indexOf(culture.Trait1) >= 0 || mt.indexOf(culture.Trait2) >= 0)) chance += LOBBY.featureBonus;
+            if (pol.AdoptedSchoolId != null && pol.AdoptedSchoolId !== p.Id) chance -= LOBBY.otherCanonPenalty;
+            if (pol.IsAtWar) chance -= LOBBY.warPenalty;
+            chance = Math.max(LOBBY.min, Math.min(LOBBY.max, chance));
+            const canLobby = (hasHouse || supportPop >= 50) && cd === 0;
+            html += '<button data-lobby="' + pol.Id + '"' + (canLobby ? '' : ' disabled') + ' title="' + (!hasHouse && supportPop < 50 ? '该政权境内没有本派院舍且支持人口 <50' : cd > 0 ? '冷却剩余 ' + cd + ' 年' : '') + '">游说 ' + esc(pol.Name) + '（约 ' + Math.round(chance * 100) + '%）' + (cd > 0 ? ' 冷却 ' + cd + ' 年' : '') + '</button>';
+        });
+        html += '</div></div>';
+
+        // 受任邀请
+        const offers = (world.AppointmentOffers || []).filter(function (o) { return o.SchoolId === p.Id && o.State === 'Pending' && state.year <= o.ExpiresYear; });
+        if (offers.length) {
+            html += '<div class="cmd"><span class="name">受任邀请</span><div class="btns">' + offers.map(function (o) {
+                return '<span class="sel-target">' + polityName(o.PolityId) + '（第 ' + o.ExpiresYear + ' 年前答复）</span><button data-offer="' + o.Id + ':1">接受</button><button data-offer="' + o.Id + ':0">拒绝</button>';
+            }).join(' ') + '</div></div>';
+        }
+
+        // 抗压（预警/查封）
+        const seized = houses.filter(function (h) { return h.PendingSeizureYear != null && h.PendingSeizureYear <= state.year; });
+        if (seized.length) {
+            const polIds = {};
+            seized.forEach(function (h) { const s = world.Settlements.filter(function (x) { return x.Id === h.SettlementId; })[0]; if (s) polIds[s.PolityId] = true; });
+            html += '<div class="cmd"><span class="name">抗压</span><div class="btns">' + Object.keys(polIds).map(function (pid) {
+                return '<span class="sel-target">' + polityName(Number(pid)) + ' 拟查封：</span>' +
+                    '<button data-pressure="' + pid + ':Comply">顺从</button><button data-pressure="' + pid + ':GoUnderground">转地下</button><button data-pressure="' + pid + ':Martyr">殉道</button><button data-pressure="' + pid + ':Exile">流亡</button>';
+            }).join(' ') + '</div></div>';
+        }
+
+        // 改宗 / 合宗
+        html += '<div class="cmd"><span class="name">改宗</span><div class="btns">';
+        ['TongWen', 'BaoYu', 'TongYi'].forEach(function (d) {
+            if (d === p.Doctrine) return;
+            const can = p.Standing >= 40 && (p.LastDoctrineChangeYear == null || state.year - p.LastDoctrineChangeYear >= 20) && activeSchools.length < 4;
+            html += '<button data-doctrine="' + d + '"' + (can ? '' : ' disabled') + ' title="' + (can ? '名望 −25，原院舍将分裂' : '需名望 ≥40、冷却 20 年、在册学派 <4') + '">改宗 ' + DOCTRINE_NAME[d] + '</button>';
+        });
+        html += '</div></div>';
+        const others = activeSchools.filter(function (s) { return s.Id !== p.Id; });
+        if (others.length) {
+            html += '<div class="cmd"><span class="name">合宗</span><div class="btns">' + others.map(function (s) {
+                return '<button data-merge="' + s.Id + '"' + (s.Standing > p.Standing ? '' : '') + '>向 ' + esc(s.Name) + '（' + (DOCTRINE_NAME[s.Doctrine] || s.Doctrine) + '｜名望 ' + Number(s.Standing).toFixed(1) + '）提出合宗</button>';
+            }).join(' ') + '</div></div>';
+        }
+
+        html += '<div class="sec-title">说明</div><div class="role-sub">建院舍、启动行动作用于当前选中的聚落；停用按钮会写明原因。立说改为新经典版本需 3 年（占 1 格容量与 10 名望）；自动完成与冲突分裂由年度结算处理。“分裂”不是在面板里的主动操作（引擎无对应命令），由立说冲突触发。</div>';
+        $('school-panel').innerHTML = html;
+
+        // 绑定
+        Array.prototype.forEach.call(document.querySelectorAll('#school-panel [data-sel]'), function (a) {
+            a.onclick = function () { selectSettlement(Number(a.dataset.sel)); };
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('#school-panel [data-cmd]'), function (b) {
+            b.onclick = function () {
+                const parts = b.dataset.cmd.split(':');
+                command({ type: 'BuildHouse', houseType: parts[1], settlementId: selectedSettlementId }, '建' + (HOUSE_NAME[parts[1]] || '院舍'));
+            };
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('#school-panel [data-act]'), function (b) {
+            b.onclick = function () {
+                const parts = b.dataset.act.split(':');
+                command({ type: 'StartAction', actionType: parts[0], houseId: Number(parts[1]) }, '启动' + (ACTION_NAME[parts[0]] || parts[0]));
+            };
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('#school-panel [data-stop]'), function (b) {
+            b.onclick = function () { command({ type: 'StopAction', actionId: Number(b.dataset.stop) }, '停止行动'); };
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('#school-panel [data-revise]'), function (b) {
+            b.onclick = function () {
+                const parts = b.dataset.revise.split(':');
+                command({ type: 'ReviseCanon', canonChanges: [{ meaningId: Number(parts[0]), sourceSettlementId: Number(parts[1]) }] }, '立说');
+            };
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('#school-panel [data-lobby]'), function (b) {
+            b.onclick = function () { command({ type: 'Lobby', polityId: Number(b.dataset.lobby) }, '游说'); };
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('#school-panel [data-offer]'), function (b) {
+            b.onclick = function () {
+                const parts = b.dataset.offer.split(':');
+                command({ type: 'RespondAppointment', offerId: Number(parts[0]), accept: parts[1] === '1' }, '受任答复');
+            };
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('#school-panel [data-pressure]'), function (b) {
+            b.onclick = function () {
+                const parts = b.dataset.pressure.split(':');
+                command({ type: 'RespondPressure', polityId: Number(parts[0]), response: parts[1] }, '抗压');
+            };
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('#school-panel [data-doctrine]'), function (b) {
+            b.onclick = function () { command({ type: 'ChangeDoctrine', newDoctrine: b.dataset.doctrine }, '改宗'); };
+        });
+        Array.prototype.forEach.call(document.querySelectorAll('#school-panel [data-merge]'), function (b) {
+            b.onclick = function () { command({ type: 'MergeSchool', targetSchoolId: Number(b.dataset.merge) }, '合宗'); };
+        });
+    }
+
+    // ---------- 当前聚落（左列紧凑版） ----------
+    function renderSettlement() {
+        const world = state.world;
+        const s = world.Settlements.filter(function (x) { return x.Id === selectedSettlementId; })[0];
+        if (!s) { $('settlement-panel').innerHTML = '<span class="sub">尚未选择聚落</span>'; return; }
+        const culture = world.Cultures.filter(function (c) { return c.Id === s.CultureId; })[0];
+        const polity = world.Polities.filter(function (p) { return p.Id === s.PolityId; })[0];
+        const isCapital = polity && polity.CapitalSettlementId === s.Id;
+        const stateCulture = polity ? world.Cultures.filter(function (c) { return c.Id === polity.StateCultureId; })[0] : null;
+        const sup = (world.SchoolSupports.filter(function (x) { return x.SchoolId === state.playerId && x.SettlementId === s.Id; })[0] || { Value: 0 }).Value;
+        const admin = (world.PolityLanguageActions || []).filter(function (a) { return a.PolityId === s.PolityId && a.State === 'Active'; })
+            .map(function (a) { return a.Type + (a.TargetSettlementId ? '#' + a.TargetSettlementId : ''); }).join('、') || '无';
+        const houses = world.Houses.filter(function (h) { return h.SchoolId === state.playerId && h.SettlementId === s.Id && h.State !== 'Destroyed'; });
+        const entries = world.Lexicon.filter(function (e) { return e.SettlementId === s.Id; })
+            .map(function (e) {
+                const m = world.Meanings.filter(function (x) { return x.Id === e.MeaningId; })[0];
+                return '<span>' + esc(m ? m.Name : ('词#' + e.MeaningId)) + '：' + esc(e.CurrentForm) + '</span>';
+            }).join('');
+        $('settlement-panel').innerHTML =
+            '<div class="settle-line"><b>' + esc(s.Name) + ' #' + s.Id + (isCapital ? '（首都）' : '') + '</b>' +
+            '<span><span class="k">地形</span> ' + esc(s.Terrain) + '</span><span><span class="k">人口</span> ' + s.Population + '</span>' +
+            '<span><span class="k">政权</span> ' + esc(polity ? polity.Name : '') + '</span><span><span class="k">自治</span> ' + s.AutonomyLevel + ' 级</span><span><span class="k">整合</span> ' + Number(s.LinguisticIntegration || 0).toFixed(2) + '</span>' + (s.OccupiedByPolityId ? '<span><span class="k">被占领</span> 政权#' + s.OccupiedByPolityId + '</span>' : '') + '</div>' +
+            '<div class="settle-line"><span><span class="k">政权的国家文化</span> ' + esc(stateCulture ? stateCulture.Name : '') + '</span><span><span class="k">聚落文化</span> ' + esc(culture ? culture.Name : '') + '</span>' +
+            '<span><span class="k">政权语言行政</span> ' + esc(admin) + '</span></div>' +
+            '<div class="settle-line"><span><span class="k">政治忠诚</span> ' + Number(s.PoliticalLoyalty).toFixed(1) + '</span><span><span class="k">语言认同</span> ' + Number(s.LanguageIdentity).toFixed(1) + '</span>' +
+            '<span><span class="k">Prestige</span> ' + Number(s.Prestige).toFixed(2) + '</span><span><span class="k">本派支持</span> ' + Number(sup).toFixed(1) + '</span>' +
+            '<span><span class="k">词库</span> ' + world.Lexicon.filter(function (e) { return e.SettlementId === s.Id; }).length + ' 条</span>' +
+            (houses.length ? '<span><span class="k">本派院舍</span> ' + houses.map(function (h) { return HOUSE_NAME[h.Type] + '#' + h.Id + '（' + HOUSE_STATE[h.State] + '）'; }).join('、') + '</span>' : '') + '</div>' +
+            '<details style="margin-top:2px"><summary class="sub" style="cursor:pointer">聚落词库（' + world.Lexicon.filter(function (e) { return e.SettlementId === s.Id; }).length + ' 条）</summary><div class="word-grid">' + entries + '</div></details>';
+    }
+
+    // ---------- 重要事件判定与弹窗 ----------
+    const MAJOR_PREFIXES = ['WAR_', 'PEACE_', 'SETTLEMENT_', 'VASSAL', 'POLITY_', 'COUP', 'CULTURE_SHIFT', 'STATE_CULTURE', 'BLOCKADE', 'CANON_REVISION_RESULT', 'APPOINTMENT', 'VASSALIZED', 'ANNEX', 'REVOLT'];
+    function isMajorEvent(e) {
+        const t = e.EventType || '';
+        return MAJOR_PREFIXES.some(function (p) { return t.indexOf(p) === 0; }) || !!e.PolityId || t === 'CULTURE_SHIFT';
+    }
+    function eventDesc(e) {
+        return [e.Description, e.Detail].filter(function (x) { return x; }).join('；');
+    }
+    function openEventPopup() {
+        const pending = lastMajorEvents || [];
+        if (!pending.length) return;
+        const body = pending.map(function (e) {
+            return '<div class="popup-item"><div class="pt"><span class="py">第 ' + e.Year + ' 年</span>' + esc(e.Title) + ' <span class="etype">' + esc(e.EventType || '') + '</span></div>' +
+                (eventDesc(e) ? '<div class="pd">' + esc(eventDesc(e)) + '</div>' : '') + '</div>';
+        }).join('');
+        $('popup-title').textContent = '重要事件（第 ' + state.year + ' 年）';
+        $('popup-body').innerHTML = body;
+        $('event-popup').classList.remove('hidden');
+    }
+    function renderEvents() {
+        // 主页面不再常驻事件列表；推进后只记录“本次新增”供弹窗与日志使用
+        const events = state.world.Events || [];
+        const fresh = lastEventCount > 0 ? events.slice(lastEventCount) : [];
+        lastNewEvents = fresh;
+        lastMajorEvents = fresh.filter(isMajorEvent);
+    }
+
+    // ---------- 事件日志窗口（全部事件，可筛选） ----------
+    function openEvents() {
+        const events = (state.world.Events || []).slice().reverse();
+        const types = {};
+        events.forEach(function (e) { if (e.EventType) types[e.EventType] = (types[e.EventType] || 0) + 1; });
+        $('ev-type').innerHTML = '<option value="">全部类型</option>' + Object.keys(types).sort().map(function (t) {
+            return '<option value="' + t + '">' + esc(t) + '（' + types[t] + '）</option>';
+        }).join('');
+        renderEventList();
+        $('events-modal').classList.remove('hidden');
+    }
+    function renderEventList() {
+        const events = (state.world.Events || []).slice().reverse();
+        const q = ($('ev-search').value || '').trim().toLowerCase();
+        const type = $('ev-type').value;
+        const range = $('ev-year-range').value;
+        const minYear = range === 'all' ? -1 : state.year - Number(range);
+        const filtered = events.filter(function (e) {
+            if (type && e.EventType !== type) return false;
+            if (minYear >= 0 && e.Year < minYear) return false;
+            if (q) {
+                const hay = (e.Title || '') + ' ' + (e.Description || '') + ' ' + (e.EventType || '') + ' ' + polityName(e.PolityId || 0);
+                if (hay.toLowerCase().indexOf(q) < 0) return false;
+            }
+            return true;
+        });
+        $('ev-count').textContent = '共 ' + filtered.length + ' 条（全部 ' + events.length + ' 条）';
+        $('events-body').innerHTML = filtered.length ? filtered.map(function (e) {
+            return '<div class="event-row' + (isMajorEvent(e) ? ' major' : '') + '"><span class="y">' + e.Year + '</span><span class="t">' + esc(e.EventType || '') + '</span><span class="p">' + esc(e.Title) + (e.PolityId ? ' <span class="t">[' + esc(polityName(e.PolityId)) + ']</span>' : '') + (e.Description ? ' <span class="t">' + esc(e.Description) + '</span>' : '') + '</span></div>';
+        }).join('') : '<span class="sub">没有符合条件的事件</span>';
+    }
+
+    function renderWorld() {
+        const world = state.world;
+        const activePolities = world.Polities.filter(function (p) { return p.Status === 'Active'; });
+        const wars = world.Wars.filter(function (w) { return w.State === 'Active'; });
+        const schools = world.Schools.filter(function (s) { return s.Status === 'Active'; });
+        $('world-panel').innerHTML =
+            '<div class="world-grid">' +
+            '<span>活跃政权 <b>' + activePolities.length + '</b></span>' +
+            '<span>活跃学派 <b>' + schools.length + '</b></span>' +
+            '<span>活跃战争 <b>' + wars.length + '</b></span>' +
+            '<span>词义 / 词库 <b>' + world.Meanings.length + ' / ' + world.Lexicon.length + '</b></span>' +
+            '<span>进行中行动 <b>' + world.SchoolActions.filter(function (a) { return a.State === 'Active' || a.State === 'Withdrawing'; }).length + '</b></span>' +
+            '<span>政权语言行政 <b>' + (world.PolityLanguageActions || []).filter(function (a) { return a.State === 'Active'; }).length + '</b></span>' +
+            '</div>';
+    }
+
+    installMapControls();
+    $('btn-menu-new').onclick = openNewGamePanel;
+    $('btn-menu-load').onclick = openLoadPanel;
+    $('btn-new-back').onclick = openMainMenu;
+    $('btn-load-back').onclick = openMainMenu;
+    $('in-save-name').oninput = updateStartButton;
+    $('btn-load-selected').onclick = function () { loadSavedWorld(selectedSavedWorldId); };
+    $('btn-sites').onclick = loadSites;
+    $('in-doctrine').onchange = loadSites;
+    $('btn-start').onclick = startGame;
+    $('btn-new').onclick = function () { try { localStorage.removeItem(SS_KEY); } catch (e) { } location.href = location.pathname; };
+    $('btn-save').onclick = saveGame;
+    $('btn-save-as').onclick = openSaveAsModal;
+    $('btn-exit').onclick = leaveToMainMenu;
+    $('btn-load').onclick = function () {
+        if (confirm('载入其他存档将离开当前会话（当前进度已自动保存），确定继续？')) {
+            clearRememberedSession();
+            location.href = location.pathname + '?open=load';
+        }
+    };
+    $('btn-save-as-close').onclick = closeSaveAsModal;
+    $('save-as-modal').onclick = function (e) { if (e.target === $('save-as-modal')) closeSaveAsModal(); };
+    $('btn-save-as-confirm').onclick = function () { doSaveAs(false); };
+    $('btn-archive').onclick = openArchive;
+    $('btn-events').onclick = openEvents;
+    $('btn-close-events').onclick = function () { $('events-modal').classList.add('hidden'); };
+    $('events-modal').onclick = function (e) { if (e.target === $('events-modal')) $('events-modal').classList.add('hidden'); };
+    $('ev-search').oninput = renderEventList;
+    $('ev-type').onchange = renderEventList;
+    $('ev-year-range').onchange = renderEventList;
+    $('btn-close-popup').onclick = function () { $('event-popup').classList.add('hidden'); };
+    $('event-popup').onclick = function (e) { if (e.target === $('event-popup')) $('event-popup').classList.add('hidden'); };
+    $('btn-close-archive').onclick = function () { $('archive-modal').classList.add('hidden'); };
+    $('archive-modal').onclick = function (e) {
+        if (e.target === $('archive-modal')) $('archive-modal').classList.add('hidden');
+    };
+    Array.prototype.forEach.call(document.querySelectorAll('[data-years]'), function (b) {
+        b.onclick = function () { advance(Number(b.dataset.years)); };
+    });
+    (function () {
+        const params = new URLSearchParams(location.search);
+        $('in-save-name').value = defaultSaveName();
+        loadSites();
+        if (params.get('open') === 'load') {
+            $('start-screen').classList.remove('hidden');
+            openLoadPanel();
+            return;
+        }
+        resumeRememberedSession().then(function (ok) {
+            if (ok) return;
+            $('start-screen').classList.remove('hidden');
+            openMainMenu();
+        });
+    })();
+</script>
+</body>
+</html>

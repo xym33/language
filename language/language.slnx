@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="language/language.csproj" Id="44dc6292-eca2-4e2d-bb48-e45564447b56" />
+  <Project Path="src/LinguaTide.Engine/LinguaTide.Engine.csproj" />
+  <Project Path="src/LinguaTide.Data/LinguaTide.Data.csproj" />
+  <Project Path="src/LinguaTide.Batch/LinguaTide.Batch.csproj" />
+  <Project Path="tests/LinguaTide.Engine.Tests/LinguaTide.Engine.Tests.csproj" />
+</Solution>

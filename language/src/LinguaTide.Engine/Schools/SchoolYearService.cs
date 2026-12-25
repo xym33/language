@@ -1,0 +1,90 @@
+using System;
+using System.Linq;
+using LinguaTide.Engine.Configuration;
+using LinguaTide.Engine.Decisions;
+using LinguaTide.Engine.Language;
+using LinguaTide.Engine.Model;
+
+namespace LinguaTide.Engine.Schools
+{
+    /// <summary>把学派年度步骤挂入 7.7.3：第 1 步计时、第 6 步启动、第 7 步语言、第 8 步支持。</summary>
+    public sealed class SchoolYearService
+    {
+        public SchoolYearService(GameConfig config, IDecisionPolicy decisionPolicy = null)
+        {
+            Config = config ?? throw new ArgumentNullException(nameof(config));
+            Schools = new SchoolService(config);
+            Actions = new SchoolActionService(config, Schools);
+            Reactions = new SchoolReactionService(config, Schools);
+            Decisions = new DecisionEngine(config, decisionPolicy);
+            Ai = new AiSchoolService(config, Schools, Actions, Reactions, Decisions);
+        }
+
+        public GameConfig Config { get; private set; }
+        public SchoolService Schools { get; private set; }
+        public SchoolActionService Actions { get; private set; }
+        public SchoolReactionService Reactions { get; private set; }
+        public DecisionEngine Decisions { get; private set; }
+        public AiSchoolService Ai { get; private set; }
+
+        public void AdvanceTimers(WorldState world, int year)
+        {
+            if (world.Schools.Count == 0) return;
+            Actions.AdvanceDurations(world, year);
+            Reactions.AdvanceCanonRevisions(world, year);
+            Reactions.AdvanceOffers(world, year);
+        }
+
+        public void BeginActions(WorldState world, int year)
+        {
+            if (world.Schools.Count == 0) return;
+            Actions.ActivateQueued(world, year);
+        }
+
+        public void AddLanguageModifiers(WorldState world, LanguageModifiers modifiers, int year)
+        {
+            if (world.Schools.Count == 0) return;
+            Actions.AddLanguageModifiers(world, modifiers, year);
+        }
+
+        public void ApplyPostLanguage(WorldState world, int year)
+        {
+            if (world.Schools.Count == 0) return;
+            Actions.ApplyPostLanguageEffects(world, year);
+        }
+
+        public void SettleAnnualSupport(WorldState world, int year)
+        {
+            if (world.Schools.Count == 0) return;
+            Actions.SettleAnnualSupport(world, year);
+            Schools.SettleMarginalization(world, year);
+        }
+
+        /// <summary>殉道效应中的政权正统性年扣减（10 年；计入后续 7.10.2 语言类总封顶）。</summary>
+        public void SettleMartyrLegitimacy(WorldState world, int year)
+        {
+            if (world.Martyrs.Count == 0) return;
+            foreach (var martyr in world.Martyrs.Where(m => m.StartYear <= year && year <= m.EndYear)
+                .OrderBy(m => m.Id))
+            {
+                Polity polity = world.Polities.FirstOrDefault(p => p.Id == martyr.PolityId);
+                if (polity == null) continue;
+                double penalty = Config.Balance.School.MartyrLegitimacyPenalty;
+                polity.Legitimacy = Math.Max(0.0, polity.Legitimacy - penalty);
+            }
+        }
+
+        /// <summary>第 9 步：殉道正统性、委托履约/违约、三年连续关系达标的合宗。</summary>
+        public void SettleGovernance(WorldState world, int year)
+        {
+            SettleMartyrLegitimacy(world, year);
+            if (world.LanguageCommissions.Count > 0) Reactions.AdvanceCommissions(world, year);
+            if (world.SchoolRelations.Count > 0) Reactions.AdvanceMerges(world, year);
+        }
+
+        public void ProcessAiSchools(WorldState world, int year)
+        {
+            if (world.AiSchoolsEnabled) Ai.Process(world, year);
+        }
+    }
+}

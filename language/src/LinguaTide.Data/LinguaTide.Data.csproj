@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>7.3</LangVersion>
+    <RootNamespace>LinguaTide.Data</RootNamespace>
+    <AssemblyName>LinguaTide.Data</AssemblyName>
+    <ProjectGuid>{D4B6A6E8-3B21-4E9F-8B0E-7F0C4D8A9B11}</ProjectGuid>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\LinguaTide.Engine\LinguaTide.Engine.csproj" />
+    <Reference Include="System.Data" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\database\*.sql" Link="Scripts\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

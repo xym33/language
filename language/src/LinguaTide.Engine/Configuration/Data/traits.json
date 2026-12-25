@@ -1,0 +1,22 @@
+[
+  {
+    "code": "Martial",
+    "name": "尚武",
+    "terrainAffinity": { "Plain": 0.0, "Valley": 0.1, "Coast": 0.0, "Hills": 0.7, "Wetland": 0.4, "Island": 0.3 }
+  },
+  {
+    "code": "Builder",
+    "name": "营建",
+    "terrainAffinity": { "Plain": 0.8, "Valley": 0.6, "Coast": 0.1, "Hills": 0.2, "Wetland": 0.1, "Island": 0.0 }
+  },
+  {
+    "code": "Mercantile",
+    "name": "重商",
+    "terrainAffinity": { "Plain": 0.2, "Valley": 0.5, "Coast": 0.9, "Hills": 0.0, "Wetland": 0.2, "Island": 0.6 }
+  },
+  {
+    "code": "Inclusive",
+    "name": "包容",
+    "terrainAffinity": { "Plain": 0.2, "Valley": 0.1, "Coast": 0.5, "Hills": 0.0, "Wetland": 0.1, "Island": 0.3 }
+  }
+]

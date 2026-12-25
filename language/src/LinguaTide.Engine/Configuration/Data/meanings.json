@@ -1,0 +1,22 @@
+[
+  { "id": 1,  "code": "water",    "name": "水", "tokens": ["s", "u", "i"] },
+  { "id": 2,  "code": "fire",     "name": "火", "tokens": ["k", "a"] },
+  { "id": 3,  "code": "mountain", "name": "山", "tokens": ["t", "a", "n"] },
+  { "id": 4,  "code": "tree",     "name": "树", "tokens": ["m", "u"] },
+  { "id": 5,  "code": "person",   "name": "人", "tokens": ["m", "i", "n"] },
+  { "id": 6,  "code": "fish",     "name": "鱼", "tokens": ["p", "a", "i"] },
+  { "id": 7,  "code": "bird",     "name": "鸟", "tokens": ["t", "o", "l", "i"] },
+  { "id": 8,  "code": "sun",      "name": "日", "tokens": ["h", "i"] },
+  { "id": 9,  "code": "moon",     "name": "月", "tokens": ["l", "u", "n", "a"] },
+  { "id": 10, "code": "rain",     "name": "雨", "tokens": ["a", "m", "e"] },
+  { "id": 11, "code": "stone",    "name": "石", "tokens": ["k", "o"] },
+  { "id": 12, "code": "home",     "name": "家", "tokens": ["d", "o", "m", "u"] },
+  { "id": 13, "code": "road",     "name": "路", "tokens": ["l", "o"] },
+  { "id": 14, "code": "heart",    "name": "心", "tokens": ["s", "i", "m"] },
+  { "id": 15, "code": "hand",     "name": "手", "tokens": ["t", "e"] },
+  { "id": 16, "code": "eat",      "name": "吃", "tokens": ["p", "a", "k", "u"] },
+  { "id": 17, "code": "walk",     "name": "走", "tokens": ["k", "u", "l", "u"] },
+  { "id": 18, "code": "see",      "name": "看", "tokens": ["m", "i"] },
+  { "id": 19, "code": "big",      "name": "大", "tokens": ["p", "e", "l", "a"] },
+  { "id": 20, "code": "small",    "name": "小", "tokens": ["s", "i", "o"] }
+]

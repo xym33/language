@@ -1,0 +1,91 @@
+[
+  {
+    "id": 1,
+    "code": "InitialVoicing",
+    "name": "词首清音浊化",
+    "condition": "WordInitial",
+    "operation": "Replace",
+    "targets": ["p", "t", "k"],
+    "replacements": { "p": "b", "t": "d", "k": "g" }
+  },
+  {
+    "id": 2,
+    "code": "IntervocalicVoicing",
+    "name": "元音间浊化",
+    "condition": "Intervocalic",
+    "operation": "Replace",
+    "targets": ["p", "t", "k"],
+    "replacements": { "p": "b", "t": "d", "k": "g" }
+  },
+  {
+    "id": 3,
+    "code": "PalatalizationS",
+    "name": "s 颚化",
+    "condition": "BeforeToken",
+    "operation": "Replace",
+    "targets": ["s"],
+    "followingToken": "i",
+    "replacements": { "s": "sh" }
+  },
+  {
+    "id": 4,
+    "code": "FinalVowelDeletion",
+    "name": "词尾元音脱落",
+    "condition": "WordFinalVowel",
+    "operation": "Delete",
+    "targets": []
+  },
+  {
+    "id": 5,
+    "code": "FinalStopDeletion",
+    "name": "词尾塞音脱落",
+    "condition": "WordFinal",
+    "operation": "Delete",
+    "targets": ["p", "t", "k"]
+  },
+  {
+    "id": 6,
+    "code": "InitialSpirantization",
+    "name": "词首擦化",
+    "condition": "WordInitial",
+    "operation": "Replace",
+    "targets": ["p", "t", "k"],
+    "replacements": { "p": "f", "t": "s", "k": "h" }
+  },
+  {
+    "id": 7,
+    "code": "FinalNasalization",
+    "name": "词尾鼻化",
+    "condition": "WordFinalVowel",
+    "operation": "Append",
+    "targets": ["a", "e", "o"],
+    "appendToken": "n"
+  },
+  {
+    "id": 8,
+    "code": "FinalVowelRaising",
+    "name": "词尾元音高化",
+    "condition": "WordFinalVowel",
+    "operation": "Replace",
+    "targets": ["a", "e", "o"],
+    "replacements": { "a": "e", "e": "i", "o": "u" }
+  },
+  {
+    "id": 9,
+    "code": "InitialAugment",
+    "name": "词首增音",
+    "condition": "WordInitialVowel",
+    "operation": "Prepend",
+    "targets": [],
+    "prependToken": "h"
+  },
+  {
+    "id": 10,
+    "code": "IntervocalicSpirantization",
+    "name": "元音间擦化",
+    "condition": "Intervocalic",
+    "operation": "Replace",
+    "targets": ["p", "t", "k"],
+    "replacements": { "p": "f", "t": "s", "k": "h" }
+  }
+]

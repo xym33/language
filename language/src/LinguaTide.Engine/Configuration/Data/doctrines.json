@@ -1,0 +1,38 @@
+[
+  {
+    "code": "TongWen",
+    "name": "同文",
+    "favorableTerrains": ["Plain", "Valley", "Coast"],
+    "favorableMultiplier": 1.3,
+    "unfavorableTerrains": ["Hills", "Wetland", "Island"],
+    "unfavorableMultiplier": 0.7,
+    "standardSourceFavorable": true,
+    "favorableAutonomyLevel": 0,
+    "hubPassability": 0,
+    "matchTraits": ["Martial", "Builder"]
+  },
+  {
+    "code": "BaoYu",
+    "name": "保育",
+    "favorableTerrains": ["Hills", "Wetland", "Island"],
+    "favorableMultiplier": 1.3,
+    "unfavorableTerrains": ["Plain", "Coast"],
+    "unfavorableMultiplier": 0.8,
+    "standardSourceFavorable": false,
+    "favorableAutonomyLevel": 2,
+    "hubPassability": 0,
+    "matchTraits": ["Inclusive"]
+  },
+  {
+    "code": "TongYi",
+    "name": "通译",
+    "favorableTerrains": [],
+    "favorableMultiplier": 1.3,
+    "unfavorableTerrains": ["Island"],
+    "unfavorableMultiplier": 0.8,
+    "standardSourceFavorable": false,
+    "favorableAutonomyLevel": 0,
+    "hubPassability": 0.6,
+    "matchTraits": ["Mercantile"]
+  }
+]
