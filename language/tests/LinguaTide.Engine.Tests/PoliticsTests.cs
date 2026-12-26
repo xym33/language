@@ -267,10 +267,14 @@ namespace LinguaTide.Engine.Tests
             var service = new PoliticsYearService(Engine.Config);
             Polity polity = world.Polities.OrderBy(p => p.Id).First();
             polity.Legitimacy = 60;
-            Settlement site = world.Settlements.First(p => p.PolityId == polity.Id);
+            // v1.13：账本重标定后，镇压要有“收益大于代价”的场面才值得：
+            // 选该政权内与官方标准差异最大的聚落（deviation 大）、学派支持成规模（90）而名望不高（25，反弹代价小）。
+            Settlement site = world.Settlements.Where(p => p.PolityId == polity.Id)
+                .OrderBy(p => PolityGovernanceService.OfficialMatchRate(world, p)).ThenBy(p => p.Id).First();
+            site.LanguageIdentity = 65;
             School school = schools.CreateAiSchool(world, DoctrineCode.BaoYu, site.Id);
-            school.Standing = 60;
-            schools.AddOrSetSupport(world, school.Id, site.Id, 40);
+            school.Standing = 25;
+            schools.AddOrSetSupport(world, school.Id, site.Id, 90);
             service.RunLanguageAdministration(world, 5);
             Assert.Contains(world.Events, e => e.EventType == "SUPPRESSION_WARNING");
             Assert.Contains(world.Houses, h => h.SchoolId == school.Id && h.PendingSeizureYear == 6);
@@ -305,8 +309,9 @@ namespace LinguaTide.Engine.Tests
         }
 
         [Fact]
-        public void CultureReview_SupportsCourtSchool_WhenNoEligibleSchoolExists()
+        public void CultureReview_DoesNotCreateCourtSchool_v113()
         {
+            // v1.13：政权不能自己生成学派（扶植宫廷学派已移除）。
             var world = Engine.NewWorld(new NewWorldOptions
             {
                 Seed = "p7-court-school",
@@ -314,8 +319,7 @@ namespace LinguaTide.Engine.Tests
             });
             var service = new PoliticsYearService(Engine.Config);
             service.RunCultureReview(world, 10);
-            Assert.Contains(world.Events, e => e.EventType == "COURT_SCHOOL_FOUNDED");
-            Assert.True(world.Schools.Count(s => !s.IsPlayer) > 0);
+            Assert.DoesNotContain(world.Events, e => e.EventType == "COURT_SCHOOL_FOUNDED");
         }
 
         [Fact]
@@ -517,10 +521,13 @@ namespace LinguaTide.Engine.Tests
             schools.ChangeStanding(world, player, 30);
             foreach (var settlement in world.Settlements.Where(s => s.PolityId == polity.Id))
                 schools.AddOrSetSupport(world, player.Id, settlement.Id, 80);
+            // v1.13：国家学派需要“被政权接纳（≥20）+ 正统性 ≥50”——给足条件
+            polity.Legitimacy = 70;
+            schools.ChangePolityRelation(world, player.Id, polity.Id, +30, 0, "测试：先建立合作关系");
             new PoliticsYearService(engine.Config).RunCultureReview(world, 10);
             Assert.Equal(player.Id, polity.AdoptedSchoolId);
-            Assert.NotNull(polity.AdoptedCanonVersion);
-            Assert.Contains(world.Events, e => e.EventType == "CANON_ADOPTED");
+            Assert.True(polity.StateSchoolSince == 10);
+            Assert.Contains(world.Events, e => e.EventType == "STATE_SCHOOL_ESTABLISHED");
         }
 
         [Fact]

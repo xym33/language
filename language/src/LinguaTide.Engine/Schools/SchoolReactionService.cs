@@ -221,6 +221,12 @@ namespace LinguaTide.Engine.Schools
                 revision.State = CanonRevisionState.Completed;
                 _schools.AddEvent(world, year, "CANON_VERSION",
                     school.Name + " 完成立说，经典升为 v" + nextVersion, school.Id, null);
+                // v1.13：若本派是某政权国家学派，官方标准范本随立说同步升到新版本。
+                foreach (var adoptedPolity in world.Polities.Where(p => p.Status == PolityStatus.Active
+                    && p.AdoptedSchoolId == school.Id))
+                {
+                    adoptedPolity.AdoptedCanonVersion = nextVersion;
+                }
 
                 var conflicts = FindConflictSettlements(world, school, created,
                     revision.Changes.Select(c => c.MeaningId).ToList());
@@ -265,10 +271,12 @@ namespace LinguaTide.Engine.Schools
         {
             if (school == null) return PlayerCommandResult.Fail("NO_SCHOOL", "学派不存在");
             School player = _schools.GetPlayerSchool(world);
-            if (school.IsPlayer && world.Schools.Count(s => s.Status == SchoolStatus.Active) >= _conf.MaxSchools)
+            // v1.13 修复：上限（maxSchools）对 AI 学派同样生效。原来只拦玩家，AI 学派无限分裂
+            //（分裂出的“同门异解”不计上限 → 300 年可滚出 10 个在册学派，打破 4 派上限）。
+            if (world.Schools.Count(s => s.Status == SchoolStatus.Active) >= _conf.MaxSchools)
             {
                 ApplySchismAttemptPenalty(world, school, triggerSettlements, year);
-                return PlayerCommandResult.Ok("SCHISM_BLOCKED",
+                return PlayerCommandResult.Fail("SCHISM_BLOCKED",
                     "在册学派已达上限，本次分裂未生成新派");
             }
             var houses = world.Houses.Where(h => h.SchoolId == school.Id
@@ -276,7 +284,7 @@ namespace LinguaTide.Engine.Schools
             if (houses.Count < 2)
             {
                 ApplySchismAttemptPenalty(world, school, triggerSettlements, year);
-                return PlayerCommandResult.Ok("SCHISM_ATTEMPT",
+                return PlayerCommandResult.Fail("SCHISM_ATTEMPT",
                     "本派院舍不足 2 所，无法分裂；触发地支持度下降");
             }
 
@@ -366,6 +374,9 @@ namespace LinguaTide.Engine.Schools
             Polity polity = world.Polities.FirstOrDefault(p => p.Id == polityId
                 && p.Status == PolityStatus.Active);
             if (polity == null) return PlayerCommandResult.Fail("NO_POLITY", "目标政权不存在");
+            // v1.13：本派已是该政权的国家学派 → 不能再对它游说（被立后不可游说；玩家与 AI 一致）。
+            if (polity.AdoptedSchoolId.HasValue && polity.AdoptedSchoolId.Value == school.Id)
+                return PlayerCommandResult.Fail("ALREADY_STATE", "本派已是该政权的国家学派，不能再对该政权游说");
             double supportPop = SupportPopulationInPolity(world, school.Id, polity.Id);
             bool hasHouse = world.Houses.Any(h => h.SchoolId == school.Id
                 && h.State != HouseState.Destroyed
@@ -386,7 +397,12 @@ namespace LinguaTide.Engine.Schools
             if (polity.AdoptedSchoolId.HasValue && polity.AdoptedSchoolId.Value != school.Id)
                 chance -= _conf.LobbyOtherCanonPenalty;
             if (polity.IsAtWar) chance -= _conf.LobbyWarPenalty;
-            chance = SchoolService.Clamp(chance, _conf.LobbyMinChance, _conf.LobbyMaxChance);
+            // v1.13：政权对本派的“接纳度”直接影响游说成功率（−100..+100 → 每 100 点 0.1，封顶 ±0.15）；
+            // 接纳度加成不参与 LobbyMaxChance 的封顶，确保“政权态度”真的能改变结果。
+            double accept = _schools.PolityRelationValue(world, school.Id, polity.Id);
+            double baseChance = SchoolService.Clamp(chance, _conf.LobbyMinChance, _conf.LobbyMaxChance);
+            chance = SchoolService.Clamp(baseChance + SchoolService.Clamp(accept / 1000.0, -0.15, 0.15),
+                _conf.LobbyMinChance, Math.Max(_conf.LobbyMaxChance + 0.05, 0.90));
 
             if (record == null)
             {
@@ -407,17 +423,25 @@ namespace LinguaTide.Engine.Schools
             {
                 record.LastSuccessYear = world.Year;
                 record.PendingSuccess = true;
+                // v1.13：游说成功 → 接纳度 +5（态度改善）+ 国家学派倾向度 +0.08（3 年内有效；这是立国家学派时
+                // “0.5×倾向度”加分项的来源，否则新门槛（名望 40 + 接纳度 20 + 支持占比 15%）下游说没有实际作用）。
+                _schools.ChangePolityRelation(world, school.Id, polity.Id, +5, world.Year, "游说成功");
+                SchoolPolityRelation rel = _schools.GetOrCreatePolityRelation(world, school.Id, polity.Id);
+                rel.CanonAffinityBonus = Math.Min(0.5, rel.CanonAffinityBonus + 0.08);
+                rel.CanonAffinityUntilYear = Math.Max(rel.CanonAffinityUntilYear, world.Year + 3);
                 _schools.AddEvent(world, world.Year, "LOBBY_SUCCESS",
                     school.Name + " 游说 " + polity.Name + " 成功（成功率 " + chance.ToString("P0") + "）",
                     school.Id, null);
                 return PlayerCommandResult.Ok("LOBBY_SUCCESS",
-                    "游说成功，成功率 " + chance.ToString("P0") + "；将在下一次 10 年复盘形成候选", record.Id);
+                    "游说成功，成功率 " + chance.ToString("P0") + "；接纳度 +5、立国倾向 +0.08（3 年）；将在下一次 10 年复盘形成候选", record.Id);
             }
             _schools.AddEvent(world, world.Year, "LOBBY_FAILED",
                 school.Name + " 游说 " + polity.Name + " 未果（成功率 " + chance.ToString("P0") + "）",
                 school.Id, null);
-            return PlayerCommandResult.Ok("LOBBY_FAILED",
-                "游说未成，成功率 " + chance.ToString("P0") + "；冷却 " + _conf.LobbyCooldownYears + " 年", record.Id);
+            // 游说未成 = 失败结果（Success=false），避免界面把它显示成绿色 ✓；
+            // 冷却已照常记录（LastAttemptYear 已写入），因此本次仍返回失败而非重试。
+            return PlayerCommandResult.Fail("LOBBY_FAILED",
+                "游说未成，成功率 " + chance.ToString("P0") + "；冷却 " + _conf.LobbyCooldownYears + " 年");
         }
 
         public double SupportPopulationInPolity(WorldState world, int schoolId, int polityId)
@@ -499,7 +523,8 @@ namespace LinguaTide.Engine.Schools
                 offer.State = "Rejected";
                 _schools.AddEvent(world, world.Year, "APPOINTMENT_REJECTED",
                     school.Name + " 拒绝受任邀请", school.Id, null);
-                return PlayerCommandResult.Ok("APPOINTMENT_REJECTED", "已拒绝受任");
+                _schools.ChangePolityRelation(world, school.Id, offer.PolityId, -5, world.Year, "拒绝受任邀请");
+                return PlayerCommandResult.Ok("APPOINTMENT_REJECTED", "已拒绝受任（该政权对本派接纳度 −5）");
             }
             if (_schools.HasActiveDelegation(world, school.Id))
                 return PlayerCommandResult.Fail("DELEGATION_ACTIVE", "同时只能接受 1 份语言委托");
@@ -525,6 +550,7 @@ namespace LinguaTide.Engine.Schools
             polity.Legitimacy += _conf.AppointmentLegitimacyGain;
             _schools.AddEvent(world, world.Year, "APPOINTMENT_ACCEPTED",
                 school.Name + " 接受 " + polity.Name + " 受任，临时容量 +1", school.Id, null);
+            _schools.ChangePolityRelation(world, school.Id, polity.Id, +10, world.Year, "接受语言委托");
             return PlayerCommandResult.Ok("APPOINTMENT_ACCEPTED",
                 "已接受受任：临时容量 +1，境内顺化讲学合法", commission.Id);
         }
@@ -639,100 +665,6 @@ namespace LinguaTide.Engine.Schools
             foreach (var offer in world.AppointmentOffers.Where(o => o.State == "Pending"
                 && year > o.ExpiresYear).OrderBy(o => o.Id))
                 offer.State = "Expired";
-        }
-
-        // ---------- 改宗 ----------
-
-        public PlayerCommandResult ChangeDoctrine(WorldState world, School school, DoctrineCode newDoctrine)
-        {
-            if (school == null) return PlayerCommandResult.Fail("NO_SCHOOL", "学派不存在");
-            if (school.Status != SchoolStatus.Active)
-                return PlayerCommandResult.Fail("SCHOOL_INACTIVE", "学派已不在册");
-            if (school.Doctrine == newDoctrine)
-                return PlayerCommandResult.Fail("SAME_DOCTRINE", "新主张与当前主张相同");
-            if (school.Standing < 40.0)
-                return PlayerCommandResult.Fail("STANDING_TOO_LOW", "改宗需要名望 ≥40");
-            if (school.LastDoctrineChangeYear.HasValue
-                && world.Year - school.LastDoctrineChangeYear.Value < 20)
-                return PlayerCommandResult.Fail("DOCTRINE_COOLDOWN", "改宗冷却 20 年尚未结束");
-            int activeCount = world.Schools.Count(s => s.Status == SchoolStatus.Active);
-            if (activeCount >= _conf.MaxSchools)
-                return PlayerCommandResult.Fail("SCHOOL_LIMIT", "在册学派已达上限");
-
-            DoctrineCode oldDoctrine = school.Doctrine;
-            var houses = world.Houses.Where(h => h.SchoolId == school.Id
-                && h.State != HouseState.Destroyed).OrderBy(h => h.Id).ToList();
-            _schools.ChangeStanding(world, school, -25);
-            school.Doctrine = newDoctrine;
-            school.LastDoctrineChangeYear = world.Year;
-
-            School oldSchool = null;
-            if (houses.Count >= 2)
-            {
-                // 先按 6.6 扣 25 名望，再由旧派/玩家按 40%/60% 分配剩余名望。
-                double remaining = school.Standing;
-                var ordered = houses.OrderBy(h => _schools.Support(world, school.Id, h.SettlementId))
-                    .ThenBy(h => h.Id).ToList();
-                int take = houses.Count / 2;
-                var transferred = ordered.Take(take).ToList();
-                var transferredIds = new HashSet<int>(transferred.Select(h => h.Id));
-                var settlements = transferred.Select(h => h.SettlementId).Distinct().OrderBy(id => id).ToList();
-                oldSchool = new School
-                {
-                    Id = world.NextSchoolId++,
-                    Name = school.Name + "（旧派）",
-                    Doctrine = oldDoctrine,
-                    IsPlayer = false,
-                    StartSettlementId = transferred[0].SettlementId,
-                    Standing = remaining * 0.4,
-                    Status = SchoolStatus.Active,
-                    FoundedYear = world.Year
-                };
-                school.Standing = remaining * 0.6;
-                world.Schools.Add(oldSchool);
-                foreach (int settlementId in settlements)
-                {
-                    double before = _schools.Support(world, school.Id, settlementId);
-                    _schools.AddOrSetSupport(world, oldSchool.Id, settlementId, before * 0.6);
-                    _schools.AddOrSetSupport(world, school.Id, settlementId, before * 0.4);
-                }
-                foreach (var house in transferred) house.SchoolId = oldSchool.Id;
-                foreach (var action in world.SchoolActions.Where(a => a.State != SchoolActionState.Ended
-                    && (transferredIds.Contains(a.HouseId)
-                        || (a.PartnerHouseId.HasValue && transferredIds.Contains(a.PartnerHouseId.Value))))
-                    .OrderBy(a => a.Id))
-                {
-                    action.State = SchoolActionState.Ended;
-                    action.EndYear = world.Year;
-                }
-                CanonVersion current = _schools.GetCurrentCanon(world, school.Id);
-                var forms = current.Forms.Select(SchoolService.CloneForm).ToList();
-                world.Canons.Add(new SchoolCanon
-                {
-                    SchoolId = oldSchool.Id,
-                    CurrentVersion = 1,
-                    Versions = new List<CanonVersion>
-                    {
-                        new CanonVersion
-                        {
-                            Id = world.NextCanonVersionId++,
-                            SchoolId = oldSchool.Id,
-                            Version = 1,
-                            CreatedYear = world.Year,
-                            Note = "改宗分出的旧主张分支",
-                            Forms = forms
-                        }
-                    }
-                });
-                _schools.EnsureRelations(world, oldSchool);
-            }
-            _schools.AddEvent(world, world.Year, "CHANGE_DOCTRINE",
-                school.Name + " 由" + oldDoctrine + "改宗为" + newDoctrine +
-                (oldSchool != null ? "，旧派分支 " + oldSchool.Name + " 留在原位" : ""),
-                school.Id, null);
-            return PlayerCommandResult.Ok("CHANGE_DOCTRINE",
-                oldSchool != null ? "改宗完成，旧派分支已生成" : "改宗完成，院舍不足 2 所，未另立旧派",
-                oldSchool != null ? (int?)oldSchool.Id : null);
         }
 
         // ---------- 合宗 ----------

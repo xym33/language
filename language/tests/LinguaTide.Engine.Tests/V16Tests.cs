@@ -251,19 +251,19 @@ namespace LinguaTide.Engine.Tests
             Settlement a1 = w1.Settlements.OrderBy(s => s.Id).First();
             Settlement b1 = w1.Settlements.OrderBy(s => s.Id).Last();
             int meaningId = w1.Meanings.OrderBy(m => m.Id).First().Id;
+            // v1.12：初始词形按三层互通度生成，两聚落词形本就有差异；迁移测试只关心"选定词形被带到目的地"，
+            // 因此统一把来源/目的地的该词改成一对不同词形，且两世界完全一致，保证可复现比较。
             LexiconEntry aEntry = w1.Lexicon.First(e => e.SettlementId == a1.Id && e.MeaningId == meaningId);
             LexiconEntry bEntry = w1.Lexicon.First(e => e.SettlementId == b1.Id && e.MeaningId == meaningId);
-            aEntry.FormTokens = new List<string> { "k", "a" };
-            aEntry.CurrentForm = "ka";
-            if (bEntry.CurrentForm == "ka") { bEntry.FormTokens = new List<string> { "s", "u" }; bEntry.CurrentForm = "su"; }
+            aEntry.FormTokens = new List<string> { "k", "a" }; aEntry.CurrentForm = "ka";
+            bEntry.FormTokens = new List<string> { "s", "u" }; bEntry.CurrentForm = "su";
 
             var a2 = w2.Settlements.First(s => s.Id == a1.Id);
             var b2 = w2.Settlements.First(s => s.Id == b1.Id);
             var aEntry2 = w2.Lexicon.First(e => e.SettlementId == a2.Id && e.MeaningId == meaningId);
-            aEntry2.FormTokens = new List<string> { "k", "a" };
-            aEntry2.CurrentForm = "ka";
+            aEntry2.FormTokens = new List<string> { "k", "a" }; aEntry2.CurrentForm = "ka";
             var bEntry2 = w2.Lexicon.First(e => e.SettlementId == b2.Id && e.MeaningId == meaningId);
-            if (bEntry2.CurrentForm == "ka") { bEntry2.FormTokens = new List<string> { "s", "u" }; bEntry2.CurrentForm = "su"; }
+            bEntry2.FormTokens = new List<string> { "s", "u" }; bEntry2.CurrentForm = "su";
 
             var lang1 = new LanguageEngine(Engine.Config);
             var lang2 = new LanguageEngine(Engine.Config);
@@ -274,8 +274,12 @@ namespace LinguaTide.Engine.Tests
             LexiconEntry after1 = w1.Lexicon.First(e => e.SettlementId == b1.Id && e.MeaningId == meaningId);
             LexiconEntry after2 = w2.Lexicon.First(e => e.SettlementId == b2.Id && e.MeaningId == meaningId);
             Assert.Equal(after1.CurrentForm, after2.CurrentForm);
-            Assert.Contains(w1.FormHistory, h => h.SettlementId == b1.Id && h.MeaningId == meaningId
-                && h.Cause == "MIGRATION" && h.SourceSettlementId == a1.Id);
+            // v1.12：初始词形不再全图相同，迁移会挑"两聚落第一个词形不同的核心词"（不一定是 meaningId），
+            // 故断言改为：迁移历史里有来自 a1 的记录，且对应条目被带入 b1。
+            var mig = w1.FormHistory.Where(h => h.SettlementId == b1.Id && h.Cause == "MIGRATION"
+                && h.SourceSettlementId == a1.Id).ToList();
+            Assert.NotEmpty(mig);
+            Assert.Equal(mig[0].NewForm, w1.Lexicon.First(e => e.SettlementId == b1.Id && e.MeaningId == mig[0].MeaningId).CurrentForm);
         }
 
         [Fact]
@@ -453,6 +457,23 @@ namespace LinguaTide.Engine.Tests
             Assert.DoesNotContain(world.Events, e => e.EventType == "PEACE_CLAUSE_VIOLATED");
 
             // 5 年自治复核不得收紧被条款保护的自治聚落
+            // v1.12 修订：首都自治恒为 0（不可改变）；受语言自治条款保护的聚落改为选非首都聚落验证
+            Assert.Equal(0, world.Settlements.First(s => s.Id == loser.CapitalSettlementId).AutonomyLevel);
+            Settlement protectedTarget = world.Settlements.Where(s => s.PolityId == loser.Id
+                    && s.Status == SettlementStatus.Active && s.Id != loser.CapitalSettlementId)
+                .OrderBy(s => s.Id).FirstOrDefault();
+            Assert.NotNull(protectedTarget);
+            if (protectedTarget.Id != target.Id)
+            {
+                world.Treaties.Remove(treaty);
+                treaty = svc.SignPeaceTerms(world, winner, loser, year, new List<PeaceClause>
+                {
+                    new PeaceClause { Kind = PeaceClauseKinds.LanguageAutonomy, ClauseSettlementId = protectedTarget.Id }
+                });
+                target = protectedTarget;
+            }
+            Assert.Equal(2, target.AutonomyLevel);
+            Assert.True(target.AutonomyBufferUntilYear >= year + 20);
             foreach (var st in world.Settlements.Where(p => p.PolityId == loser.Id))
             {
                 st.AutonomyLevel = 1;

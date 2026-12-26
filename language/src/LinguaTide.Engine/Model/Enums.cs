@@ -140,8 +140,14 @@ namespace LinguaTide.Engine.Model
         RespondAppointment = 5,
         RespondPressure = 6,
         SplitSchool = 7,
-        ChangeDoctrine = 8,
-        MergeSchool = 9
+        // 8 曾为 ChangeDoctrine（学派改宗，v1.13 已去除，留空不复用）
+        MergeSchool = 9,
+        SkipYear = 10,
+        ResolvePending = 11,
+        RivalChallenge = 12,
+        Develop = 13,
+        Exclusive = 14,
+        Compete = 15
     }
 
     [JsonConverter(typeof(StringEnumConverter))]

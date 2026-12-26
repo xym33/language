@@ -137,6 +137,14 @@ namespace LinguaTide.Engine.Configuration
                     Code = c.Code,
                     Name = c.Name,
                     UnlockYear = c.UnlockYear,
+                    Era = string.IsNullOrWhiteSpace(c.Era) ? Era.Oral : ParseEnum<Era>(c.Era),
+                    RequiresHouse = string.IsNullOrWhiteSpace(c.RequiresHouse)
+                        ? (HouseType?)null
+                        : ParseEnum<HouseType>(c.RequiresHouse),
+                    Terrain = string.IsNullOrWhiteSpace(c.Terrain)
+                        ? (TerrainCode?)null
+                        : ParseEnum<TerrainCode>(c.Terrain),
+                    TerrainChance = c.TerrainChance,
                     Frames = (c.Frames ?? new List<FormationFrameConf>())
                         .Select(f => new FormationFrameDef
                         {
@@ -216,9 +224,17 @@ namespace LinguaTide.Engine.Configuration
                 throw new InvalidOperationException("balance.school.capacityEraCaps 必须包含 4 个时代上限");
             if (Balance.School.MaxSchools < 1)
                 throw new InvalidOperationException("balance.school.maxSchools 非法");
+            if (Balance.School.SupportIdleHouseCap <= 0 || Balance.School.SupportIdleHouseCap > Balance.School.SupportMax)
+                throw new InvalidOperationException("balance.school.supportIdleHouseCap 须在 (0, supportMax] 内");
             if (Balance.Decision == null) throw new InvalidOperationException("balance.decision 缺失");
             if (Balance.AiSchool == null) throw new InvalidOperationException("balance.aiSchool 缺失");
             if (Balance.Politics == null) throw new InvalidOperationException("balance.politics 缺失");
+            if (Balance.Politics.PolicyTermYears < 1)
+                throw new InvalidOperationException("balance.politics.policyTermYears 非法（国策任期至少 1 年）");
+            if (Balance.Politics.PolicySwitchCooldownYears < 0)
+                throw new InvalidOperationException("balance.politics.policySwitchCooldownYears 非法");
+            if (Balance.Politics.PolicyRearmMilitaryMul <= 0)
+                throw new InvalidOperationException("balance.politics.policyRearmMilitaryMul 非法");
             if (Balance.Decision.OpenWeights == null || Balance.Decision.OpenWeights.Count == 0
                 || Balance.Decision.MidWeights == null || Balance.Decision.MidWeights.Count == 0
                 || Balance.Decision.HighWeights == null || Balance.Decision.HighWeights.Count == 0)

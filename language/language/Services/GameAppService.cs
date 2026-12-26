@@ -65,7 +65,7 @@ namespace language.Services
             {
                 Seed = seed,
                 WorldlineId = "wl-ui-" + runtimeId,
-                Challenge = challenge,
+                Challenge = WorldChallengeCode.Free,
                 PlayerDoctrine = doctrine,
                 StartSettlementId = startSettlementId,
                 PlayerSchoolName = schoolName,
@@ -166,6 +166,12 @@ namespace language.Services
                     canonVersion = player != null && schoolService.GetCurrentCanon(world, player.Id) != null
                         ? (int?)schoolService.GetCurrentCanon(world, player.Id).Version : null,
                     support = support,
+                    actionPoints = world.ActionPoints,
+                    // v1.13：政权态度（接纳度）+ 采经典门槛读数，供学派面板展示“政权相关反馈”。
+                    polityAttitudes = BuildPolityAttitudes(world, schoolService, player),
+                    // v1.13：各政权当前国策（7.7.9a 国策实施细则），供前端展示。
+                    polityPolicies = BuildPolityPolicies(world),
+                    pendingCount = world.PendingDecisions != null ? world.PendingDecisions.Count : 0,
                     persistenceAvailable = Store != null,
                     persistenceMessage = Store != null ? "SQL Server" : (PersistenceError ?? "未配置数据库"),
                     revisionSuggestion = revisionMeaning.HasValue
@@ -175,6 +181,87 @@ namespace language.Services
             }
         }
 
+        /// <summary>v1.13：给前端一张“政权国策表”——每个在册政权当前的国策、任期截止年与一览说明。</summary>
+        private static List<object> BuildPolityPolicies(WorldState world)
+        {
+            var list = new List<object>();
+            if (world == null) return list;
+            foreach (var polity in world.Polities.Where(p => p.Status == PolityStatus.Active).OrderBy(p => p.Id))
+            {
+                list.Add(new
+                {
+                    polityId = polity.Id,
+                    name = polity.Name,
+                    code = polity.ActivePolicy ?? "",
+                    name_zh = LinguaTide.Engine.Politics.PoliticsYearService.PolicyDisplayName(polity.ActivePolicy),
+                    description = LinguaTide.Engine.Politics.PoliticsYearService.PolicyDescription(polity.ActivePolicy),
+                    endYear = polity.PolicyEndYear,
+                    lastYear = polity.LastPolicyYear
+                });
+            }
+            return list;
+        }
+
+        /// <summary>v1.13：给前端一张“政权态度表”——每个在册政权对本派的接纳度、是否已采本派经典、是否在镇压，以及采经典还差什么。</summary>
+        private static List<object> BuildPolityAttitudes(WorldState world, SchoolService schools, School player)
+        {
+            var list = new List<object>();
+            if (player == null) return list;
+            foreach (var polity in world.Polities.Where(p => p.Status == PolityStatus.Active).OrderBy(p => p.Id))
+            {
+                double value = schools.PolityRelationValue(world, player.Id, polity.Id);
+                bool adopted = polity.AdoptedSchoolId.HasValue && polity.AdoptedSchoolId.Value == player.Id;
+                bool accepted = adopted;
+                bool suppressed = polity.SuppressedSchoolIds != null && polity.SuppressedSchoolIds.Contains(player.Id);
+                // v1.13：国家学派（原“采经典”）门槛读数——名望 40、境内支持占比 15%、接纳度 20、政权正统性 50、非战争。
+                double supportPop = 0;
+                foreach (var sup in world.SchoolSupports.Where(x => x.SchoolId == player.Id))
+                {
+                    Settlement st = world.Settlements.FirstOrDefault(x => x.Id == sup.SettlementId && x.PolityId == polity.Id);
+                    if (st != null) supportPop += st.Population * sup.Value / 100.0;
+                }
+                double polityPop = Math.Max(1.0, world.Settlements.Where(x => x.PolityId == polity.Id
+                    && x.Status == SettlementStatus.Active).Sum(x => (double)x.Population));
+                double supportShare = Math.Min(1.0, supportPop / polityPop);
+                bool hasHouse = world.Houses.Any(h => h.SchoolId == player.Id && h.State != HouseState.Destroyed
+                    && world.Settlements.Any(x => x.Id == h.SettlementId && x.PolityId == polity.Id));
+                string adoptionState;
+                if (adopted) adoptionState = "本派为国家学派（" + (polity.StateSchoolSince > 0 ? "第 " + polity.StateSchoolSince + " 年立" : "") + "）";
+                else if (polity.AdoptedSchoolId.HasValue)
+                {
+                    string other = world.Schools.FirstOrDefault(x => x.Id == polity.AdoptedSchoolId.Value)?.Name ?? "他派";
+                    adoptionState = "国家学派为「" + other + "」";
+                }
+                else
+                {
+                    var missing = new List<string>();
+                    if (player.Standing < 40) missing.Add("名望 " + player.Standing.ToString("0.#") + "/40");
+                    if (supportShare < 0.15) missing.Add("境内支持占比 " + (supportShare * 100).ToString("0") + "%/15%");
+                    if (value < 20) missing.Add("接纳度 " + value.ToString("0.#") + "/20");
+                    if (polity.Legitimacy < 50) missing.Add("政权正统性 " + polity.Legitimacy.ToString("0.#") + "/50");
+                    if (polity.IsAtWar) missing.Add("政权在战争");
+                    if (!hasHouse && supportPop < 100) missing.Add("境内无院舍且支持人口 " + supportPop.ToString("0") + "/100");
+                    adoptionState = missing.Count == 0
+                        ? "满足立国家学派条件（等下个 10 年复盘评估）"
+                        : "立国家学派还差：" + string.Join("、", missing);
+                }
+                list.Add(new
+                {
+                    polityId = polity.Id,
+                    name = polity.Name,
+                    legitimacy = Math.Round(polity.Legitimacy, 1),
+                    acceptance = Math.Round(value, 1),
+                    adopted,
+                    accepted,
+                    suppressed,
+                    adoptionState,
+                    stateSchoolSince = polity.StateSchoolSince,
+                    reason = polity.LastGovernanceReason ?? ""
+                });
+            }
+            return list;
+        }
+
         public void Advance(GameSession session, int years)
         {
             if (session == null) throw new ArgumentNullException(nameof(session));
@@ -182,7 +269,13 @@ namespace language.Services
             if (years > 64) throw new ArgumentOutOfRangeException("years", "单次最多推进 64 年");
             lock (session.SyncRoot)
             {
-                session.Engine.AdvanceYears(session.World, years);
+                // v1.13：有必须处理的待办事件时不推进；也未用 1 年 1 点的行动点流程。
+                var pending = new SchoolPendingDecisionService(session.Engine.Config, new SchoolService(session.Engine.Config));
+                if (pending.HasBlockers(session.World))
+                    throw new InvalidOperationException("有必须处理的待办事件，处理后才可推进时间");
+                if (years != 1)
+                    throw new InvalidOperationException("现在每年只推进 1 年（每年 1 个学派行动点）；请使用“跳过本年”");
+                session.Engine.AdvanceYears(session.World, 1);
                 // FM 式：推进后覆盖写当前存档（不新增快照批次、不换 Seed）
                 if (Store != null)
                     Store.SaveSession(session.World.WorldId, session.World, "AUTO_SAVE");

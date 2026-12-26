@@ -1,74 +1,642 @@
 [
   {
-    "id": 21, "code": "script", "name": "字", "unlockYear": 60,
+    "id": 21,
+    "code": "script",
+    "name": "字",
+    "unlockYear": 60,
+    "era": "Script",
     "frames": [
-      { "type": "Compound", "roots": ["stone", "small"], "gloss": "石上刻小痕 → 字" },
-      { "type": "Extend", "roots": ["heart"], "gloss": "心记之言 → 字" },
-      { "type": "Blend", "roots": ["hand", "road"], "gloss": "手划出道 → 字" }
+      {
+        "type": "Compound",
+        "roots": [
+          "stone",
+          "small"
+        ],
+        "gloss": "石上刻小痕 → 字"
+      },
+      {
+        "type": "Compound",
+        "roots": [
+          "hand",
+          "road"
+        ],
+        "gloss": "手划出道 → 字"
+      },
+      {
+        "type": "Extend",
+        "roots": [
+          "heart"
+        ],
+        "gloss": "心记之言 → 字"
+      }
     ]
   },
   {
-    "id": 22, "code": "contract", "name": "契", "unlockYear": 60,
+    "id": 22,
+    "code": "contract",
+    "name": "契",
+    "unlockYear": 60,
+    "era": "Script",
     "frames": [
-      { "type": "Compound", "roots": ["hand", "stone"], "gloss": "手持石为凭 → 契" },
-      { "type": "Extend", "roots": ["home"], "gloss": "家宅之约 → 契" },
-      { "type": "Blend", "roots": ["stone", "home"], "gloss": "石上家约 → 契" }
+      {
+        "type": "Compound",
+        "roots": [
+          "hand",
+          "stone"
+        ],
+        "gloss": "手持石为凭 → 契"
+      },
+      {
+        "type": "Compound",
+        "roots": [
+          "stone",
+          "home"
+        ],
+        "gloss": "石上家约 → 契"
+      },
+      {
+        "type": "Extend",
+        "roots": [
+          "home"
+        ],
+        "gloss": "家宅之约 → 契"
+      }
     ]
   },
   {
-    "id": 23, "code": "history", "name": "史", "unlockYear": 60,
+    "id": 23,
+    "code": "history",
+    "name": "史",
+    "unlockYear": 60,
+    "era": "Script",
     "frames": [
-      { "type": "Compound", "roots": ["sun", "walk"], "gloss": "日行走 → 史" },
-      { "type": "Extend", "roots": ["road"], "gloss": "走过的路 → 史" },
-      { "type": "Blend", "roots": ["sun", "moon"], "gloss": "日月运行 → 史" }
+      {
+        "type": "Compound",
+        "roots": [
+          "sun",
+          "walk"
+        ],
+        "gloss": "日行走 → 史"
+      },
+      {
+        "type": "Compound",
+        "roots": [
+          "sun",
+          "moon"
+        ],
+        "gloss": "日月运行 → 史"
+      },
+      {
+        "type": "Extend",
+        "roots": [
+          "road"
+        ],
+        "gloss": "走过的路 → 史"
+      }
     ]
   },
   {
-    "id": 24, "code": "print", "name": "印", "unlockYear": 150,
+    "id": 24,
+    "code": "print",
+    "name": "印",
+    "unlockYear": 150,
+    "era": "Print",
     "frames": [
-      { "type": "Compound", "roots": ["hand", "stone"], "gloss": "手按石印 → 印" },
-      { "type": "Extend", "roots": ["heart"], "gloss": "心上留痕 → 印" },
-      { "type": "Blend", "roots": ["stone", "heart"], "gloss": "石上留痕 → 印" }
+      {
+        "type": "Compound",
+        "roots": [
+          "hand",
+          "stone"
+        ],
+        "gloss": "手按石印 → 印"
+      },
+      {
+        "type": "Compound",
+        "roots": [
+          "stone",
+          "heart"
+        ],
+        "gloss": "石上留痕 → 印"
+      },
+      {
+        "type": "Extend",
+        "roots": [
+          "heart"
+        ],
+        "gloss": "心上留痕 → 印"
+      }
     ]
   },
   {
-    "id": 25, "code": "news", "name": "报", "unlockYear": 150,
+    "id": 25,
+    "code": "news",
+    "name": "报",
+    "unlockYear": 150,
+    "era": "Print",
     "frames": [
-      { "type": "Compound", "roots": ["road", "bird"], "gloss": "路上鸟讯 → 报" },
-      { "type": "Extend", "roots": ["sun"], "gloss": "每日所见 → 报" },
-      { "type": "Blend", "roots": ["bird", "walk"], "gloss": "鸟行传讯 → 报" }
+      {
+        "type": "Compound",
+        "roots": [
+          "road",
+          "bird"
+        ],
+        "gloss": "路上鸟讯 → 报"
+      },
+      {
+        "type": "Compound",
+        "roots": [
+          "bird",
+          "walk"
+        ],
+        "gloss": "鸟行传讯 → 报"
+      },
+      {
+        "type": "Extend",
+        "roots": [
+          "sun"
+        ],
+        "gloss": "每日所见 → 报"
+      }
     ]
   },
   {
-    "id": 26, "code": "reader", "name": "读本", "unlockYear": 150,
+    "id": 26,
+    "code": "reader",
+    "name": "读本",
+    "unlockYear": 150,
+    "era": "Print",
     "frames": [
-      { "type": "Compound", "roots": ["see", "home"], "gloss": "供家中所看 → 读本" },
-      { "type": "Extend", "roots": ["tree"], "gloss": "刻木之书 → 读本" },
-      { "type": "Blend", "roots": ["see", "road"], "gloss": "沿路可看 → 读本" }
+      {
+        "type": "Compound",
+        "roots": [
+          "see",
+          "home"
+        ],
+        "gloss": "供家中所看 → 读本"
+      },
+      {
+        "type": "Compound",
+        "roots": [
+          "see",
+          "road"
+        ],
+        "gloss": "沿路可看 → 读本"
+      },
+      {
+        "type": "Extend",
+        "roots": [
+          "tree"
+        ],
+        "gloss": "刻木之书 → 读本"
+      }
     ]
   },
   {
-    "id": 27, "code": "wave", "name": "波", "unlockYear": 240,
+    "id": 27,
+    "code": "wave",
+    "name": "波",
+    "terrain": "Valley",
+    "terrainChance": 0.02,
     "frames": [
-      { "type": "Compound", "roots": ["water", "walk"], "gloss": "水行走 → 波" },
-      { "type": "Extend", "roots": ["rain"], "gloss": "雨落成纹 → 波" },
-      { "type": "Blend", "roots": ["water", "rain"], "gloss": "水雨相激 → 波" }
+      {
+        "type": "Compound",
+        "roots": [
+          "water",
+          "walk"
+        ],
+        "gloss": "水行走 → 波"
+      },
+      {
+        "type": "Compound",
+        "roots": [
+          "water",
+          "rain"
+        ],
+        "gloss": "水雨相激 → 波"
+      },
+      {
+        "type": "Extend",
+        "roots": [
+          "rain"
+        ],
+        "gloss": "雨落成纹 → 波"
+      }
     ]
   },
   {
-    "id": 28, "code": "broadcast", "name": "播音", "unlockYear": 240,
+    "id": 30,
+    "code": "king",
+    "name": "王",
+    "unlockYear": 60,
+    "era": "Script",
     "frames": [
-      { "type": "Compound", "roots": ["walk", "bird"], "gloss": "声音如鸟远行 → 播音" },
-      { "type": "Extend", "roots": ["bird"], "gloss": "飞鸟传声 → 播音" },
-      { "type": "Blend", "roots": ["bird", "person"], "gloss": "鸟向人鸣 → 播音" }
+      {
+        "type": "Compound",
+        "roots": [
+          "big",
+          "person"
+        ],
+        "gloss": "大人 → 王"
+      },
+      {
+        "type": "Extend",
+        "roots": [
+          "big"
+        ],
+        "gloss": "最尊者 → 王"
+      },
+      {
+        "type": "Blend",
+        "roots": [
+          "person",
+          "big"
+        ],
+        "gloss": "人之大者 → 王"
+      }
     ]
   },
   {
-    "id": 29, "code": "standard_sound", "name": "标准音", "unlockYear": 240,
+    "id": 31,
+    "code": "teacher",
+    "name": "师",
+    "unlockYear": 60,
+    "era": "Script",
     "frames": [
-      { "type": "Compound", "roots": ["big", "person"], "gloss": "大人之声 → 标准音" },
-      { "type": "Extend", "roots": ["heart"], "gloss": "众心所向 → 标准音" },
-      { "type": "Blend", "roots": ["big", "heart"], "gloss": "大心之音 → 标准音" }
+      {
+        "type": "Compound",
+        "roots": [
+          "person",
+          "walk"
+        ],
+        "gloss": "领路之人 → 师"
+      },
+      {
+        "type": "Extend",
+        "roots": [
+          "person"
+        ],
+        "gloss": "可效法之人 → 师"
+      },
+      {
+        "type": "Blend",
+        "roots": [
+          "heart",
+          "person"
+        ],
+        "gloss": "以心传人 → 师"
+      }
+    ]
+  },
+  {
+    "id": 32,
+    "code": "law",
+    "name": "律",
+    "unlockYear": 60,
+    "era": "Script",
+    "frames": [
+      {
+        "type": "Compound",
+        "roots": [
+          "hand",
+          "tree"
+        ],
+        "gloss": "手持木条为准 → 律"
+      },
+      {
+        "type": "Compound",
+        "roots": [
+          "stone",
+          "big"
+        ],
+        "gloss": "大国之石 → 律"
+      },
+      {
+        "type": "Extend",
+        "roots": [
+          "road"
+        ],
+        "gloss": "人人所行之道 → 律"
+      }
+    ]
+  },
+  {
+    "id": 33,
+    "code": "oath",
+    "name": "盟",
+    "unlockYear": 60,
+    "era": "Script",
+    "frames": [
+      {
+        "type": "Compound",
+        "roots": [
+          "heart",
+          "stone"
+        ],
+        "gloss": "心与石为誓 → 盟"
+      },
+      {
+        "type": "Compound",
+        "roots": [
+          "person",
+          "person"
+        ],
+        "gloss": "人持人信 → 盟"
+      },
+      {
+        "type": "Extend",
+        "roots": [
+          "hand"
+        ],
+        "gloss": "举手为约 → 盟"
+      }
+    ]
+  },
+  {
+    "id": 34,
+    "code": "wind",
+    "name": "风",
+    "unlockYear": 240,
+    "era": "Broadcast",
+    "frames": [
+      {
+        "type": "Compound",
+        "roots": [
+          "rain",
+          "road"
+        ],
+        "gloss": "雨行之迹 → 风"
+      },
+      {
+        "type": "Compound",
+        "roots": [
+          "tree",
+          "walk"
+        ],
+        "gloss": "树摇而行 → 风"
+      },
+      {
+        "type": "Extend",
+        "roots": [
+          "rain"
+        ],
+        "gloss": "雨来之势 → 风"
+      }
+    ]
+  },
+  {
+    "id": 35,
+    "code": "star",
+    "name": "星",
+    "unlockYear": 150,
+    "era": "Print",
+    "frames": [
+      {
+        "type": "Compound",
+        "roots": [
+          "fire",
+          "moon"
+        ],
+        "gloss": "月畔之火 → 星"
+      },
+      {
+        "type": "Compound",
+        "roots": [
+          "fire",
+          "small"
+        ],
+        "gloss": "小小火光 → 星"
+      },
+      {
+        "type": "Extend",
+        "roots": [
+          "moon"
+        ],
+        "gloss": "夜天之点 → 星"
+      }
+    ]
+  },
+  {
+    "id": 36,
+    "code": "trade",
+    "name": "市",
+    "terrain": "Plain",
+    "terrainChance": 0.02,
+    "frames": [
+      {
+        "type": "Compound",
+        "roots": [
+          "road",
+          "person"
+        ],
+        "gloss": "路上之人 → 市"
+      },
+      {
+        "type": "Compound",
+        "roots": [
+          "water",
+          "road"
+        ],
+        "gloss": "水陆交汇 → 市"
+      },
+      {
+        "type": "Extend",
+        "roots": [
+          "hand"
+        ],
+        "gloss": "以手易物 → 市"
+      }
+    ]
+  },
+  {
+    "id": 37,
+    "code": "night",
+    "name": "夜",
+    "terrain": "Hills",
+    "terrainChance": 0.02,
+    "frames": [
+      {
+        "type": "Compound",
+        "roots": [
+          "sun",
+          "water"
+        ],
+        "gloss": "日沉入水 → 夜"
+      },
+      {
+        "type": "Extend",
+        "roots": [
+          "moon"
+        ],
+        "gloss": "月出之时 → 夜"
+      },
+      {
+        "type": "Blend",
+        "roots": [
+          "sun",
+          "moon"
+        ],
+        "gloss": "日月之交 → 夜"
+      }
+    ]
+  },
+  {
+    "id": 38,
+    "code": "voice",
+    "name": "声",
+    "unlockYear": 240,
+    "era": "Broadcast",
+    "frames": [
+      {
+        "type": "Compound",
+        "roots": [
+          "bird",
+          "person"
+        ],
+        "gloss": "鸟向人鸣 → 声"
+      },
+      {
+        "type": "Compound",
+        "roots": [
+          "water",
+          "rain"
+        ],
+        "gloss": "水雨相击 → 声"
+      },
+      {
+        "type": "Extend",
+        "roots": [
+          "bird"
+        ],
+        "gloss": "飞鸟之鸣 → 声"
+      }
+    ]
+  },
+  {
+    "id": 39,
+    "code": "message",
+    "name": "信",
+    "unlockYear": 240,
+    "era": "Broadcast",
+    "frames": [
+      {
+        "type": "Compound",
+        "roots": [
+          "bird",
+          "road"
+        ],
+        "gloss": "沿路飞书 → 信"
+      },
+      {
+        "type": "Extend",
+        "roots": [
+          "hand"
+        ],
+        "gloss": "亲手所寄 → 信"
+      },
+      {
+        "type": "Blend",
+        "roots": [
+          "bird",
+          "walk"
+        ],
+        "gloss": "鸟行传信 → 信"
+      }
+    ]
+  },
+  {
+    "id": 40,
+    "code": "mist",
+    "name": "雾",
+    "terrain": "Wetland",
+    "terrainChance": 0.02,
+    "frames": [
+      {
+        "type": "Compound",
+        "roots": [
+          "water",
+          "sun"
+        ],
+        "gloss": "水汽蒸腾 → 雾"
+      },
+      {
+        "type": "Compound",
+        "roots": [
+          "rain",
+          "water"
+        ],
+        "gloss": "雨中水汽 → 雾"
+      },
+      {
+        "type": "Extend",
+        "roots": [
+          "water"
+        ],
+        "gloss": "水汽弥漫 → 雾"
+      }
+    ]
+  },
+  {
+    "id": 41,
+    "code": "tide",
+    "name": "潮",
+    "terrain": "Coast",
+    "terrainChance": 0.02,
+    "frames": [
+      {
+        "type": "Compound",
+        "roots": [
+          "water",
+          "moon"
+        ],
+        "gloss": "月引水动 → 潮"
+      },
+      {
+        "type": "Compound",
+        "roots": [
+          "water",
+          "rain"
+        ],
+        "gloss": "水涨如雨 → 潮"
+      },
+      {
+        "type": "Extend",
+        "roots": [
+          "water"
+        ],
+        "gloss": "水之起落 → 潮"
+      }
+    ]
+  },
+  {
+    "id": 42,
+    "code": "salt",
+    "name": "盐",
+    "terrain": "Island",
+    "terrainChance": 0.02,
+    "frames": [
+      {
+        "type": "Compound",
+        "roots": [
+          "water",
+          "stone"
+        ],
+        "gloss": "水边白石 → 盐"
+      },
+      {
+        "type": "Compound",
+        "roots": [
+          "stone",
+          "water"
+        ],
+        "gloss": "石上积水 → 盐"
+      },
+      {
+        "type": "Extend",
+        "roots": [
+          "stone"
+        ],
+        "gloss": "海边白晶 → 盐"
+      }
     ]
   }
 ]

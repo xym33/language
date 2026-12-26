@@ -25,6 +25,7 @@ namespace LinguaTide.Engine.Language
     {
         private const string Stage = "LANG_FORMATION";
         private const int MaxAttempts = 24;
+        private const int MaxNeoTokens = 6;
 
         /// <summary>为一个聚落的一个新概念生成 2 个不同候选（不写入世界）。</summary>
         public static List<FormationResult> GenerateCandidates(WorldState world, GameConfig config,
@@ -104,6 +105,7 @@ namespace LinguaTide.Engine.Language
             if (frames.Count == 0) return null;
             var frame = frames[rng.NextInt(frames.Count)];
             var rootTokens = new List<List<string>>();
+            var rootParts = new List<string>();
             foreach (var rootCode in frame.Roots)
             {
                 WorldMeaning meaning;
@@ -111,6 +113,8 @@ namespace LinguaTide.Engine.Language
                 LexiconEntry entry;
                 if (!lex.TryGetValue(meaning.Id, out entry)) return null;
                 rootTokens.Add(entry.FormTokens);
+                // v1.13：释义本地化——词根名 + 本地当前词形（如「石(ko)」），体现各聚落用词差异。
+                rootParts.Add(meaning.Name + "(" + entry.CurrentForm + ")");
             }
 
             List<string> tokens;
@@ -132,16 +136,23 @@ namespace LinguaTide.Engine.Language
                     return null;
             }
 
+            // 语义部分（箭头前的释义）保留，规则名用本地词根词形替换掉「石上刻小痕」这类泛化描述：
+            // 形如「石(ko)+小(sio)→字」；框架里提供的 gloss 语义解释放在括注里。
+            string localGloss = string.Join(" + ", rootParts) + " → " + concept.Name
+                + (string.IsNullOrWhiteSpace(frame.Gloss) ? "" : "（" + frame.Gloss.Trim() + "）");
             return new FormationResult
             {
                 Tokens = tokens,
                 FormationType = type,
                 ComponentsJson = JsonConvert.SerializeObject(new { type = type, roots = frame.Roots }),
-                Gloss = frame.Gloss
+                Gloss = localGloss
             };
         }
 
-        /// <summary>拟声/新造：用本聚落当前词库的音素频率生成 2–3 个 token，必须含元音。</summary>
+        /// <summary>
+        /// 拟声/新造：用本聚落当前词库的音素频率拼 2–3 个音节（每个音节 CV/VC/CVC/CVV），
+        /// 总 token 数受 WordMaxTokens 约束，必须含元音。v1.13 起不再只生成单音节模板。
+        /// </summary>
         private static FormationResult BuildNeo(WorldState world, Settlement settlement,
             Dictionary<int, LexiconEntry> lex, RandStream rng)
         {
@@ -158,22 +169,30 @@ namespace LinguaTide.Engine.Language
             if (vowels.Count == 0) return null;
             if (consonants.Count == 0) consonants["h"] = 1;
 
-            // 音节模板：保证至少一个元音，且只产生常见 CV/VC/CVC/CVV 结构。
             string[] patterns = { "CV", "VC", "CVC", "CVV" };
-            string pattern = patterns[rng.NextInt(patterns.Length)];
+            int maxTokens = MaxNeoTokens;
+            // 2 或 3 个音节（按本地音系偏好：词库越长越偏向 2 音节）。
+            int syllableCount = 2 + (rng.NextInt(2) == 0 ? 0 : 1);
             var tokens = new List<string>();
-            foreach (var slot in pattern)
+            for (int s = 0; s < syllableCount; s++)
             {
-                var pool = slot == 'V' ? vowels : consonants;
-                tokens.Add(PickWeighted(pool, rng));
+                string pattern = patterns[rng.NextInt(patterns.Length)];
+                foreach (var slot in pattern)
+                {
+                    if (tokens.Count >= maxTokens) break;
+                    var pool = slot == 'V' ? vowels : consonants;
+                    tokens.Add(PickWeighted(pool, rng));
+                }
+                if (tokens.Count >= maxTokens) break;
             }
-            if (!LanguageMath.IsValidTokens(tokens, 1, 6)) return null;
+            if (!LanguageMath.IsValidTokens(tokens, 2, maxTokens)) return null;
+            string form = LanguageMath.Join(tokens);
             return new FormationResult
             {
                 Tokens = tokens,
                 FormationType = "Neo",
                 ComponentsJson = JsonConvert.SerializeObject(new { type = "Neo" }),
-                Gloss = "拟声新造"
+                Gloss = "拟声新造（本地音库：" + form + "）"
             };
         }
 

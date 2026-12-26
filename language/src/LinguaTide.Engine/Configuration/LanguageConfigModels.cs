@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using LinguaTide.Engine.Model;
 using Newtonsoft.Json;
 
 namespace LinguaTide.Engine.Configuration
@@ -79,6 +80,14 @@ namespace LinguaTide.Engine.Configuration
         [JsonProperty("code")] public string Code { get; set; }
         [JsonProperty("name")] public string Name { get; set; }
         [JsonProperty("unlockYear")] public int UnlockYear { get; set; }
+        /// <summary>所属时代（Script / Print / Broadcast），概念解锁记为该时代。</summary>
+        [JsonProperty("era")] public string Era { get; set; }
+        /// <summary>解锁条件：该聚落须有对应院舍（Academy / Printshop / Radio），为空则无条件。</summary>
+        [JsonProperty("requiresHouse")] public string RequiresHouse { get; set; }
+        /// <summary>地形概念：只在该地形聚落出现（如 Plain / Mountain / Water…），为空则非地形概念。</summary>
+        [JsonProperty("terrain")] public string Terrain { get; set; }
+        /// <summary>地形概念每年出现的概率（如 0.02）；<=0 表示不使用随机出现。</summary>
+        [JsonProperty("terrainChance")] public double TerrainChance { get; set; }
         [JsonProperty("frames")] public List<FormationFrameConf> Frames { get; set; }
     }
 
@@ -95,6 +104,13 @@ namespace LinguaTide.Engine.Configuration
         public string Code { get; set; }
         public string Name { get; set; }
         public int UnlockYear { get; set; }
+        public Era Era { get; set; } = Era.Oral;
+        /// <summary>须存在的院舍类型；null 表示无条件解锁。</summary>
+        public HouseType? RequiresHouse { get; set; }
+        /// <summary>地形概念：只在该地形聚落出现；null 表示非地形概念。</summary>
+        public TerrainCode? Terrain { get; set; }
+        /// <summary>地形概念每年出现概率；<=0 表示不使用随机出现。</summary>
+        public double TerrainChance { get; set; }
         public List<FormationFrameDef> Frames { get; set; } = new List<FormationFrameDef>();
     }
 }

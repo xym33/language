@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using LinguaTide.Engine.Configuration;
+using LinguaTide.Engine.Language;
 using LinguaTide.Engine.Model;
 using LinguaTide.Engine.Random;
 
@@ -56,6 +57,8 @@ namespace LinguaTide.Engine.Generation
             UpdateSettlementIntegrations(world);
 
             InitializeMeaningsAndLexicon(world);
+            // v1.12：初始互通度按"政权内≈85 / 圈内≈60 / 跨文化≈40"生成，交通度随词库刷新。
+            UpdateSettlementIntegrations(world);
 
             world.Events.Add(new WorldEvent
             {
@@ -746,7 +749,7 @@ namespace LinguaTide.Engine.Generation
         {
             foreach (var s in world.Settlements)
             {
-                // 初始：与首都互通度按 100（同政权直连），LinguisticIntegration=1.0；Tension 按公式
+                // 初始：与政权官方标准源的有效互通度 /100（词库生成后按实际词形算，不再硬编码 1.0）
                 double integration = 1.0;
                 if (s.PolityId > 0)
                 {
@@ -754,9 +757,11 @@ namespace LinguaTide.Engine.Generation
                     var standard = owner == null ? null : world.Settlements.FirstOrDefault(x => x.Id == owner.OfficialStandardSettlementId);
                     if (standard != null && standard.Id != s.Id)
                     {
+                        int form = IntelligibilityService.FormIntelligibility(world, standard.Id, s.Id);
+                        integration = Math.Max(0.0, Math.Min(1.0, form / 100.0));
                         bool connected = world.Routes.Any(r => (r.FromSettlementId == s.Id && r.ToSettlementId == standard.Id)
                             || (r.ToSettlementId == s.Id && r.FromSettlementId == standard.Id));
-                        integration = connected ? 1.0 : 0.5;
+                        if (!connected) integration = Math.Min(integration, 0.5);
                     }
                 }
                 s.LinguisticIntegration = integration;
@@ -1501,10 +1506,11 @@ namespace LinguaTide.Engine.Generation
             world.Cultures = world.Cultures.OrderBy(c => c.Id).ToList();
             world.NextPolityId = nextPolityId;
 
-            // v1.12：政治层级为 政权 → 聚落 两级；初始 AutonomyLevel=1（普通聚落）。
+            // v1.12：政治层级为 政权 → 聚落 两级；初始 AutonomyLevel=1（普通聚落），首都=0（直属）。
+            var capitalIds = new HashSet<int>(world.Polities.Select(p => p.CapitalSettlementId));
             foreach (var st in world.Settlements)
             {
-                st.AutonomyLevel = 1;
+                st.AutonomyLevel = capitalIds.Contains(st.Id) ? 0 : 1;
                 st.AutonomyBufferUntilYear = 0;
                 st.LinguisticIntegration = 1.0;
                 st.Tension = 0.0;
@@ -1630,6 +1636,13 @@ namespace LinguaTide.Engine.Generation
 
 
 
+        /// <summary>
+        /// v1.12：初始词库按"语言分层演化"生成（不是全图同形，也不是无意义改字母）。
+        /// 同源的 20 个核心词，走三层不同的历史路径（目标：政权内≈85、圈内≈60、跨文化≈40）：
+        ///   ① 文化圈音变：元音系统平移 + 约 20% 核心词辅音平移（同圈所有聚落一致）
+        ///   ② 政权方言：约 65% 核心词再移一次元音（同政权共享）
+        ///   ③ 聚落口音：非首都再改约 30% 核心词的一个辅音（各自不同）
+        /// </summary>
         private void InitializeMeaningsAndLexicon(WorldState world)
         {
             foreach (var m in _config.Meanings.OrderBy(x => x.Id))
@@ -1643,14 +1656,87 @@ namespace LinguaTide.Engine.Generation
                 });
             }
 
-            foreach (var s in world.Settlements.OrderBy(x => x.Id))
+            var protoList = world.Meanings.OrderBy(x => x.Id).ToList();
+            string[] vowels = { "a", "e", "i", "o", "u" };
+            string[] consonants = { "p", "b", "t", "d", "k", "g", "f", "s", "h", "m", "n", "l", "sh" };
+
+            // 每个文化圈一套"元音系统平移"(cv) + 一套"辅音系统平移"(cc)；
+            // 同文化圈共享这两层 → 圈内同源。圈间平移量互不相同 → 跨文化明显不同。
+            var cultures = world.Cultures.OrderBy(c => c.Id).ToList();
+            var cVowel = new Dictionary<int, int>();
+            var cCons = new Dictionary<int, int>();
+            for (int ci = 0; ci < cultures.Count; ci++)
             {
-                foreach (var m in world.Meanings.OrderBy(x => x.Id))
+                // 元音 5 个：圈序 1..5 取不同移位；>5 时回绕
+                cVowel[cultures[ci].Id] = 1 + (ci % (vowels.Length - 1));      // 1..4
+                cCons[cultures[ci].Id] = 1 + ((ci * 2) % (consonants.Length - 1));
+            }
+            // 每个政权一套"方言移位"：只作用于本政权的一部分核心词（同政权共享）
+            //   → 圈内不同政权间 ≈60、同政权内 ≈85
+            //   dsel: 哪些词参与（约 55%，按政权+词确定性）；dshift: 元音移位量（按政权，2..4）
+            foreach (var st in world.Settlements.OrderBy(x => x.Id))
+            {
+                var polity = world.Polities.FirstOrDefault(p => p.Id == st.PolityId);
+                bool isCapital = polity != null && polity.CapitalSettlementId == st.Id;
+                int cv = cVowel.ContainsKey(st.CultureId) ? cVowel[st.CultureId] : 0;
+                int cc = cCons.ContainsKey(st.CultureId) ? cCons[st.CultureId] : 0;
+                int polityId = polity != null ? polity.Id : 0;
+                for (int idx = 0; idx < protoList.Count; idx++)
                 {
+                    var m = protoList[idx];
                     var tokens = new List<string>(m.ProtoTokens);
+
+                    // ① 文化圈音变（圈内全部聚落一致）：元音统一平移 cv
+                    for (int i = 0; i < tokens.Count; i++)
+                    {
+                        int vi = Array.IndexOf(vowels, tokens[i]);
+                        if (vi >= 0) tokens[i] = vowels[(vi + cv) % vowels.Length];
+                    }
+                    // ② 文化圈的辅音音变：只作用于约 30% 词（避免跨文化掉到个位数），按圈+词确定性选取
+                    var crng = new RandStream(world.Seed, "WORLD_GEN", "culture-cons:" + st.CultureId + ":" + m.Id);
+                    if (crng.Next() < 0.20)
+                    {
+                        for (int i = 0; i < tokens.Count; i++)
+                        {
+                            int ci2 = Array.IndexOf(consonants, tokens[i]);
+                            if (ci2 < 0) continue;
+                            tokens[i] = consonants[(ci2 + cc) % consonants.Length];
+                            break;
+                        }
+                    }
+                    // ③ 政权方言：同政权共享，只改约 50% 核心词（元音再移一次）
+                    //    → 圈内不同政权间 ≈60；同政权 ≈85（首都/非首都同方言）
+                    var prng = new RandStream(world.Seed, "WORLD_GEN", "polity-dialect:" + polityId + ":" + m.Id);
+                    if (prng.Next() < 0.65)
+                    {
+                        int shift = 1 + prng.NextInt(vowels.Length - 1);
+                        for (int i = tokens.Count - 1; i >= 0; i--)
+                        {
+                            int vi3 = Array.IndexOf(vowels, tokens[i]);
+                            if (vi3 < 0) continue;
+                            tokens[i] = vowels[(vi3 + shift) % vowels.Length];
+                            break;
+                        }
+                    }
+                    // ④ 聚落口音：非首都，再改约 30% 核心词的一个辅音（各自不同；同政权内多数聚落共享 → 政权内 ≈85）
+                    if (!isCapital)
+                    {
+                        var srng = new RandStream(world.Seed, "WORLD_GEN", "settle-accent:" + st.Id + ":" + m.Id);
+                        if (srng.Next() < 0.30)
+                        {
+                            int shift2 = 1 + srng.NextInt(consonants.Length - 1);
+                            for (int i = 0; i < tokens.Count; i++)
+                            {
+                                int ci3 = Array.IndexOf(consonants, tokens[i]);
+                                if (ci3 < 0) continue;
+                                tokens[i] = consonants[(ci3 + shift2) % consonants.Length];
+                                break;
+                            }
+                        }
+                    }
                     world.Lexicon.Add(new LexiconEntry
                     {
-                        SettlementId = s.Id,
+                        SettlementId = st.Id,
                         MeaningId = m.Id,
                         FormTokens = tokens,
                         CurrentForm = string.Concat(tokens),

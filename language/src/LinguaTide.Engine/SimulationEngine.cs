@@ -58,6 +58,14 @@ namespace LinguaTide.Engine
                 schoolService.CreatePlayerSchool(world, options.PlayerDoctrine.Value, settlementId,
                     options.PlayerSchoolName);
             }
+            // v1.13：开局在册学派共 4 个（含玩家）：玩家 + 3 个 AI 学派（2 同文、1 保育、1 通译），与玩家状态一致、落在不同聚落。
+            if (world.AiSchoolsEnabled)
+            {
+                int playerSettlementId = 0;
+                School playerSchool = new SchoolService(Config).GetPlayerSchool(world);
+                if (playerSchool != null) playerSettlementId = playerSchool.StartSettlementId;
+                new SchoolService(Config).CreateInitialAiSchools(world, playerSettlementId);
+            }
             return world;
         }
 
@@ -69,13 +77,64 @@ namespace LinguaTide.Engine
             var schoolService = new SchoolService(Config);
             var actionService = new SchoolActionService(Config, schoolService);
             var reactionService = new SchoolReactionService(Config, schoolService);
+            var actService = new SchoolActService(Config, schoolService, actionService);
             School player = schoolService.GetPlayerSchool(world);
             if (player == null)
                 return new[] { PlayerCommandResult.Fail("NO_PLAYER_SCHOOL", "当前世界没有玩家学派") };
 
+            // v1.13：有必须处理的待办事件时，除“处理待办/跳过/查看类”外，不允许做别的事。
+            var pendingService = new SchoolPendingDecisionService(Config, schoolService, reactionService);
+            if (command.Type != PlayerCommandType.ResolvePending
+                && command.Type != PlayerCommandType.SkipYear
+                && command.Type != PlayerCommandType.RivalChallenge)
+            {
+                if (pendingService.HasBlockers(world))
+                {
+                    var first = pendingService.CurrentBlocker(world);
+                    return new[] { PlayerCommandResult.Fail("PENDING_DECISION",
+                        "有必须处理的事件待处理（" + (first != null ? first.Title : "待办") + "），请先处理") };
+                }
+            }
+
+            bool spendsPoint = IsProactiveCommand(command.Type);
+            if (spendsPoint && world.ActionPoints <= 0)
+            {
+                return new[] { PlayerCommandResult.Fail("NO_ACTION_POINT", "今年的学派行动点已用完，请推进到下一年") };
+            }
+
             PlayerCommandResult result;
             switch (command.Type)
             {
+                case PlayerCommandType.SkipYear:
+                    {
+                        if (pendingService.HasBlockers(world))
+                        {
+                            var first = pendingService.CurrentBlocker(world);
+                            result = PlayerCommandResult.Fail("PENDING_DECISION",
+                                "有必须处理的事件待处理（" + (first != null ? first.Title : "待办") + "），处理前不能推进");
+                            break;
+                        }
+                        // 跳过本年（1 年；行动点未用即作废）。推进后新一年行动点刷新为 1。
+                        world.ActionPoints = 0;
+                        Advance(world, 1);
+                        result = PlayerCommandResult.Ok("SKIPPED_YEAR", "已推进到下一年（第 " + world.Year + " 年）");
+                        break;
+                    }
+                case PlayerCommandType.ResolvePending:
+                    result = pendingService.Resolve(world, player, command.DecisionId, command.OptionCode);
+                    break;
+                case PlayerCommandType.RivalChallenge:
+                    result = pendingService.RivalChallenge(world, player, command.RivalSchoolId);
+                    break;
+                case PlayerCommandType.Develop:
+                    result = actService.Develop(player, world, command.ActCode, command.SettlementId);
+                    break;
+                case PlayerCommandType.Exclusive:
+                    result = actService.Exclusive(player, world, command.ActCode, command.SettlementId, command.PartnerHouseId);
+                    break;
+                case PlayerCommandType.Compete:
+                    result = actService.Compete(player, world, command.ActCode, command.RivalSchoolId);
+                    break;
                 case PlayerCommandType.BuildHouse:
                     result = actionService.BuildHouse(world, player, command.HouseType, command.SettlementId);
                     break;
@@ -98,9 +157,6 @@ namespace LinguaTide.Engine
                 case PlayerCommandType.RespondPressure:
                     result = reactionService.RespondPressure(world, player, command.PolityId, command.Response);
                     break;
-                case PlayerCommandType.ChangeDoctrine:
-                    result = reactionService.ChangeDoctrine(world, player, command.NewDoctrine);
-                    break;
                 case PlayerCommandType.MergeSchool:
                     {
                         School target = world.Schools.FirstOrDefault(s => s.Id == command.TargetSchoolId
@@ -120,7 +176,32 @@ namespace LinguaTide.Engine
                         "该玩家命令尚未在 P4 实现");
                     break;
             }
+            if (result != null && result.Success && spendsPoint)
+            {
+                world.ActionPoints = Math.Max(0, world.ActionPoints - 1);
+            }
             return new[] { result };
+        }
+
+        /// <summary>会消耗当年行动点的“主动”命令（建舍、启动/停止行动、立说、游说、合宗、竞争）。</summary>
+        private static bool IsProactiveCommand(PlayerCommandType type)
+        {
+            switch (type)
+            {
+                case PlayerCommandType.BuildHouse:
+                case PlayerCommandType.StartAction:
+                case PlayerCommandType.StopAction:
+                case PlayerCommandType.ReviseCanon:
+                case PlayerCommandType.Lobby:
+                case PlayerCommandType.MergeSchool:
+                case PlayerCommandType.RivalChallenge:
+                case PlayerCommandType.Develop:
+                case PlayerCommandType.Exclusive:
+                case PlayerCommandType.Compete:
+                    return true;
+                default:
+                    return false; // 处理待办、跳过不扣点
+            }
         }
 
         /// <summary>有效互通度：词形互通 + 学派通译加成（取最高，上限 100）。</summary>

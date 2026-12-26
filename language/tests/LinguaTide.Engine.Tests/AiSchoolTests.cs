@@ -29,14 +29,17 @@ namespace LinguaTide.Engine.Tests
                 Seed = "b0-school-1",
                 EnableAiSchools = true
             });
-            engine.AdvanceYears(world, 59);
-            Assert.Empty(world.Schools);
-            engine.AdvanceYears(world, 1);
-            Assert.Contains(world.Schools, s => !s.IsPlayer);
-            engine.AdvanceYears(world, 140);
+            // v1.13：无玩家时开局在册共 4 个 AI 学派（2 同文 + 1 保育 + 1 通译）；不再有周期性生成检查。
+            Assert.Equal(4, world.Schools.Count(s => !s.IsPlayer));
+            Assert.Equal(2, world.Schools.Count(s => !s.IsPlayer && s.Doctrine == DoctrineCode.TongWen));
+            Assert.Equal(1, world.Schools.Count(s => !s.IsPlayer && s.Doctrine == DoctrineCode.BaoYu));
+            Assert.Equal(1, world.Schools.Count(s => !s.IsPlayer && s.Doctrine == DoctrineCode.TongYi));
+            Assert.Equal(4, world.Schools.Where(s => !s.IsPlayer).Select(s => s.StartSettlementId).Distinct().Count());
+            Assert.All(world.Schools.Where(s => !s.IsPlayer), s => Assert.Equal(30.0, s.Standing, 9));
+            engine.AdvanceYears(world, 200);
 
             var active = world.Schools.Where(s => s.Status == SchoolStatus.Active).ToList();
-            Assert.InRange(active.Count, 1, 3);
+            Assert.True(active.Count >= 1 && active.Count <= engine.Config.Balance.School.MaxSchools);
             Assert.True(active.Count <= engine.Config.Balance.School.MaxSchools);
             Assert.All(active, s => Assert.False(s.IsPlayer));
             Assert.All(active, s => Assert.True(s.Standing >= 0));
@@ -106,10 +109,11 @@ namespace LinguaTide.Engine.Tests
             });
             School player = new SchoolService(engine.Config).GetPlayerSchool(world);
             Assert.Single(world.Houses, h => h.SchoolId == player.Id);
-            engine.AdvanceYears(world, 60);
-            School ai = world.Schools.FirstOrDefault(s => !s.IsPlayer);
-            Assert.NotNull(ai);
-            Assert.NotEqual(player.Doctrine, ai.Doctrine);
+            // v1.13：开局在册共 4 个（含玩家）：玩家 + 3 个 AI 学派（2 同文 + 1 保育 + 1 通译按表补足）。
+            var aiSchools = world.Schools.Where(s => !s.IsPlayer).ToList();
+            Assert.Equal(4, world.Schools.Count(s => s.Status == SchoolStatus.Active));
+            Assert.Equal(3, aiSchools.Count);
+            Assert.Contains(aiSchools, s => s.Doctrine != player.Doctrine);
         }
 
         [Fact]
@@ -159,8 +163,8 @@ namespace LinguaTide.Engine.Tests
             var engine = new SimulationEngine();
             var world = engine.NewWorld(new NewWorldOptions { Seed = "ai-pressure2", EnableAiSchools = true });
             var service = new SchoolService(engine.Config);
-            SchoolStartSite site = service.GetStartSites(world, DoctrineCode.TongWen).First();
-            School ai = service.CreateAiSchool(world, DoctrineCode.TongWen, site.SettlementId, "测试AI");
+            // v1.13：开局 4 个 AI 学派已占满名额 —— 直接复用其中一个（不再新建）。
+            School ai = world.Schools.First(s => !s.IsPlayer && s.Status == SchoolStatus.Active);
             Settlement start = world.Settlements.First(s => s.Id == ai.StartSettlementId);
             var reaction = new SchoolReactionService(engine.Config, service);
             Assert.True(reaction.WarnSuppression(world, ai, start.PolityId).Success);
@@ -177,11 +181,13 @@ namespace LinguaTide.Engine.Tests
             var engine = new SimulationEngine();
             var world = engine.NewWorld(new NewWorldOptions { Seed = "ai-relations", EnableAiSchools = true });
             var service = new SchoolService(engine.Config);
-            Settlement a = world.Settlements.First(s => s.Status == SettlementStatus.Active
-                && s.Population >= 30);
-            Settlement b = world.Settlements.First(s => s.PolityId == a.PolityId && s.Id != a.Id);
-            School sa = service.CreateAiSchool(world, DoctrineCode.TongWen, a.Id, "A");
-            School sb = service.CreateAiSchool(world, DoctrineCode.BaoYu, b.Id, "B");
+            // v1.13：开局 4 个 AI 学派已占满名额 —— 直接取其中两个已有学派来测关系。
+            var aiList = world.Schools.Where(s => !s.IsPlayer && s.Status == SchoolStatus.Active).OrderBy(s => s.Id).ToList();
+            // 取两个不同主张的（TACIT 要求 a.Doctrine != b.Doctrine）。
+            School sa = aiList.First(s => s.Doctrine == DoctrineCode.TongWen);
+            School sb = aiList.First(s => s.Doctrine != DoctrineCode.TongWen);
+            Settlement a = world.Settlements.First(s => s.Id == sa.StartSettlementId);
+            Settlement b = world.Settlements.First(s => s.Id == sb.StartSettlementId);
             SchoolRelation relation = service.GetOrCreateRelation(world, sa.Id, sb.Id);
             relation.RelationValue = 15;
             relation.State = "NONE";

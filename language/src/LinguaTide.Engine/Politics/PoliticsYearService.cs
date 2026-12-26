@@ -123,29 +123,77 @@ namespace LinguaTide.Engine.Politics
             }
         }
 
-        /// <summary>P7 5 年语言行政窗口：每政权至多一项新决策（官学/正字法/官方传播/双语）。</summary>
+        /// <summary>P7 5 年语言行政窗口：每政权至多一项新决策（官学/正字法/官方传播/双语）。
+        /// v1.13：顶层改为“政权利益账本”——对全部候选算净收益，取最高且为正的一项；都为负则本年不行动。</summary>
         public void RunLanguageAdministration(WorldState world, int year)
         {
             if (world == null || !world.PoliticsEnabled || year % 5 != 0) return;
+            var governance = new PolityGovernanceService(_config, _schools);
             foreach (var polity in world.Polities.Where(p => p.Status == PolityStatus.Active)
                 .OrderBy(p => p.Id))
             {
                 StopExpiredLanguageActions(world, polity, year);
                 if (polity.Legitimacy < 15) continue;
                 if (year - polity.LastLanguageAdminYear < 5) continue;
-                if (polity.Legitimacy >= 50 && TrySuppression(world, polity, year)) continue;
-                if (TryLanguageDelegation(world, polity, year)) continue;
-                if (polity.Legitimacy >= 40 && StartOfficialSchool(world, polity, year)) continue;
-                if (polity.Legitimacy >= 50 && StartOrthography(world, polity, year)) continue;
-                if (polity.Legitimacy >= 50 && year >= Timeline.PrintYear && StartStateMedia(world, polity, year)) continue;
-                if (polity.Legitimacy >= 40 && StartBilingual(world, polity, year)) continue;
+
+                // 候选账本（只算“可做”的，不可做的返回 None 被忽略）。
+                PolityGovernanceService.Proposal suppress = polity.Legitimacy >= 50
+                    ? ProposeSuppress(world, polity, year, governance) : null;
+                PolityGovernanceService.Proposal delegatePr = ProposeDelegate(world, polity, year, governance);
+                PolityGovernanceService.Proposal official = polity.Legitimacy >= 40
+                    ? ProposeOfficialSchool(world, polity, year, governance) : null;
+                PolityGovernanceService.Proposal ortho = polity.Legitimacy >= 50
+                    ? ProposeOrthography(world, polity, year, governance) : null;
+                PolityGovernanceService.Proposal media = (polity.Legitimacy >= 50 && year >= Timeline.PrintYear)
+                    ? ProposeStateMedia(world, polity, year, governance) : null;
+                PolityGovernanceService.Proposal bilingual = polity.Legitimacy >= 40
+                    ? ProposeBilingual(world, polity, year, governance) : null;
+
+                PolityGovernanceService.Proposal best = governance.Choose(world, polity, year,
+                    _ => suppress, _ => delegatePr, _ => official, _ => ortho, _ => media, _ => bilingual);
+                polity.LastGovernanceReason = best.Kind == PolityGovernanceService.GovernanceKind.None
+                    ? (best.Why ?? "净收益不足，本年不行动")
+                    : "净收益 " + best.Net.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
+                        + "（收益 " + best.Benefit.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
+                        + " − 代价 " + best.Cost.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "）";
+                if (best.Kind == PolityGovernanceService.GovernanceKind.None) continue;
+
+                bool done = false;
+                switch (best.Kind)
+                {
+                    case PolityGovernanceService.GovernanceKind.Suppress:
+                        done = TrySuppression(world, polity, year, best);
+                        break;
+                    case PolityGovernanceService.GovernanceKind.Delegate:
+                        done = TryLanguageDelegation(world, polity, year);
+                        break;
+                    case PolityGovernanceService.GovernanceKind.OfficialSchool:
+                        done = StartOfficialSchool(world, polity, year);
+                        break;
+                    case PolityGovernanceService.GovernanceKind.Orthography:
+                        done = StartOrthography(world, polity, year);
+                        break;
+                    case PolityGovernanceService.GovernanceKind.StateMedia:
+                        done = StartStateMedia(world, polity, year);
+                        break;
+                    case PolityGovernanceService.GovernanceKind.Bilingual:
+                        done = StartBilingual(world, polity, year);
+                        break;
+                }
+                if (!done)
+                {
+                    // 落地失败（条件在算账后不满足）：不强行改选，留给下一个 5 年窗口。
+                    polity.LastGovernanceReason += "（条件未满足，未执行）";
+                }
             }
         }
 
-        private bool TrySuppression(WorldState world, Polity polity, int year)
+        // ---------- v1.13：把“可做候选”算成账本 Proposal ----------
+
+        private PolityGovernanceService.Proposal ProposeSuppress(WorldState world, Polity polity, int year,
+            PolityGovernanceService governance)
         {
-            if (world.Events.Any(e => e.Year == year && e.EventType == "CANON_ADOPTED"
-                && e.PolityId == polity.Id)) return false;
+            if (world.Events.Any(e => e.Year == year && e.EventType == "CANON_ADOPTED" && e.PolityId == polity.Id)) return null;
             foreach (var settle in world.Settlements.Where(p => p.PolityId == polity.Id
                     && p.AutonomyLevel < 2 && !p.OccupiedByPolityId.HasValue
                     && !world.PolityLanguageActions.Any(a => a.Type == PolityLanguageActionType.Suppress
@@ -158,44 +206,225 @@ namespace LinguaTide.Engine.Politics
                             && h.State != HouseState.Destroyed))
                     .Select(s => new { School = s, Support = SupportInSettlement(world, s.Id, settle.Id) })
                     .Where(x => x.Support >= 30
-                        && !TreatyMath.HasOpenSchoolObligation(world, polity.Id, x.School.Id, year))
+                        && !TreatyMath.HasOpenSchoolObligation(world, polity.Id, x.School.Id, year)
+                        // v1.13：7.9.4 镇压门槛——该派在本聚落运行与官方标准冲突的行动，或当地语言认同 ≥60。
+                        // 顺化讲学/保育/通译 本身不构成冲突；否则政权会无差别查封所有有院舍的学派。
+                        && (PolityGovernanceService.HasConflictingAction(world, x.School.Id, settle.Id)
+                            || settle.LanguageIdentity >= 60.0))
                     .OrderByDescending(x => x.Support).ThenBy(x => x.School.Id).ToList();
                 if (candidates.Count == 0) continue;
                 var target = candidates[0];
-                var action = new PolityLanguageAction
+                double benefit, cost;
+                double net = governance.SuppressNet(world, polity, target.School, settle, out benefit, out cost);
+                if (net <= 0) continue;
+                return new PolityGovernanceService.Proposal
                 {
-                    Id = world.NextLanguageActionId++,
-                    PolityId = polity.Id,
-                    Type = PolityLanguageActionType.Suppress,
-                    TargetSettlementId = settle.Id,
-                    TargetSchoolId = target.School.Id,
-                    StartYear = year,
-                    State = PolityLanguageActionState.Active,
-                    AnnualLegitimacyCost = 0
+                    Kind = PolityGovernanceService.GovernanceKind.Suppress,
+                    Net = net, Benefit = benefit, Cost = cost,
+                    TargetSettlementId = settle.Id, TargetSchoolId = target.School.Id
                 };
-                world.PolityLanguageActions.Add(action);
-                polity.LastLanguageAdminYear = year;
-                polity.Legitimacy = Math.Max(0, polity.Legitimacy - 5);
-                foreach (var house in world.Houses.Where(h => h.SchoolId == target.School.Id
-                    && h.SettlementId == settle.Id
-                    && h.State != HouseState.Destroyed))
-                {
-                    house.WarningYear = year;
-                    house.PendingSeizureYear = year + 1;
-                }
-                world.Events.Add(new WorldEvent
-                {
-                    Id = world.NextEventId++,
-                    Year = year,
-                    EventType = "SUPPRESSION_WARNING",
-                    Title = polity.Name + " 拟查封 " + target.School.Name + "（" + settle.Name + "）",
-                    Description = "一年应对窗口；次年执行查封",
-                    PolityId = polity.Id,
-                    SettlementId = settle.Id
-                });
-                return true;
             }
-            return false;
+            return null;
+        }
+
+        private PolityGovernanceService.Proposal ProposeDelegate(WorldState world, Polity polity, int year,
+            PolityGovernanceService governance)
+        {
+            var schoolConf = _config.Balance.School;
+            if (schoolConf == null) return null;
+            foreach (var settle in world.Settlements.Where(p => p.PolityId == polity.Id
+                    && p.LinguisticIntegration < 0.55 && !p.OccupiedByPolityId.HasValue)
+                .OrderBy(p => p.LinguisticIntegration).ThenBy(p => p.Id))
+            {
+                if (world.LanguageCommissions.Any(c => c.PolityId == polity.Id && c.SettlementId == settle.Id
+                        && c.Type == CommissionTypeCode.LanguageDelegation && c.Active && c.EndYear > year))
+                    continue;
+                if (world.AppointmentOffers.Any(o => o.PolityId == polity.Id && o.SettlementId == settle.Id
+                        && o.State == "Pending"))
+                    continue;
+                var candidates = world.Schools.Where(s => s.Status == SchoolStatus.Active
+                        && s.Standing >= schoolConf.AppointmentMinStanding)
+                    .Where(s => world.Houses.Any(h => h.SchoolId == s.Id && h.State != HouseState.Destroyed
+                            && world.Settlements.Any(x => x.Id == h.SettlementId && x.PolityId == polity.Id))
+                        || SupportInPolity(world, s.Id, polity.Id) >= schoolConf.AppointmentMinSupport)
+                    .OrderBy(s => s.Id).ToList();
+                foreach (var school in candidates)
+                {
+                    double benefit, cost;
+                    double net = governance.DelegateNet(world, polity, school, settle, out benefit, out cost);
+                    if (net <= 0) continue;
+                    return new PolityGovernanceService.Proposal
+                    {
+                        Kind = PolityGovernanceService.GovernanceKind.Delegate,
+                        Net = net, Benefit = benefit, Cost = cost,
+                        TargetSettlementId = settle.Id, TargetSchoolId = school.Id
+                    };
+                }
+            }
+            return null;
+        }
+
+        private PolityGovernanceService.Proposal ProposeOfficialSchool(WorldState world, Polity polity, int year,
+            PolityGovernanceService governance)
+        {
+            if (world.PolityLanguageActions.Count(a => a.State == PolityLanguageActionState.Active
+                && a.Type == PolityLanguageActionType.OfficialSchool && a.PolityId == polity.Id) >= 3) return null;
+            var standard = world.Settlements.FirstOrDefault(s => s.Id == polity.OfficialStandardSettlementId);
+            if (standard == null) return null;
+            PolityGovernanceService.Proposal best = null;
+            foreach (var candidate in world.Settlements.Where(p => p.PolityId == polity.Id
+                && p.AutonomyLevel < 2
+                && !world.PolityLanguageActions.Any(a => a.State == PolityLanguageActionState.Active
+                    && a.Type == PolityLanguageActionType.OfficialSchool && a.TargetSettlementId == p.Id)))
+            {
+                double match = OfficialMatchRate(world, candidate, standard);
+                double score = 0.40 * (1 - candidate.LinguisticIntegration) + 0.30 * (1 - match);
+                if (score < 0.35) continue;
+                double benefit, cost;
+                double net = governance.OfficialSchoolNet(world, polity, candidate, out benefit, out cost);
+                if (net <= 0) continue;
+                if (best == null || net > best.Net)
+                    best = new PolityGovernanceService.Proposal
+                    {
+                        Kind = PolityGovernanceService.GovernanceKind.OfficialSchool,
+                        Net = net, Benefit = benefit, Cost = cost,
+                        TargetSettlementId = candidate.Id
+                    };
+            }
+            return best;
+        }
+
+        private PolityGovernanceService.Proposal ProposeOrthography(WorldState world, Polity polity, int year,
+            PolityGovernanceService governance)
+        {
+            if (world.PolityLanguageActions.Any(a => a.State == PolityLanguageActionState.Active
+                && a.Type == PolityLanguageActionType.Orthography && a.PolityId == polity.Id)) return null;
+            var standard = world.Settlements.FirstOrDefault(s => s.Id == polity.OfficialStandardSettlementId);
+            if (standard == null) return null;
+            var settlementGroup = world.Settlements.Where(p => p.PolityId == polity.Id).OrderBy(p => p.Id).ToList();
+            if (settlementGroup.Count == 0) return null;
+            int differing = 0;
+            foreach (var unit in settlementGroup)
+            {
+                bool any = world.Meanings.Where(m => m.IsCore).Any(meaning =>
+                {
+                    var source = world.Lexicon.FirstOrDefault(e => e.SettlementId == standard.Id && e.MeaningId == meaning.Id);
+                    return source != null && world.Lexicon.Any(e => e.SettlementId == unit.Id
+                        && e.MeaningId == meaning.Id && e.CurrentForm != source.CurrentForm);
+                });
+                if (any) differing++;
+            }
+            if (differing / (double)settlementGroup.Count < 0.30) return null;
+            double benefit, cost;
+            double net = governance.OrthographyNet(world, polity, out benefit, out cost);
+            if (net <= 0) return null;
+            return new PolityGovernanceService.Proposal
+            {
+                Kind = PolityGovernanceService.GovernanceKind.Orthography,
+                Net = net, Benefit = benefit, Cost = cost, TargetSettlementId = standard.Id
+            };
+        }
+
+        private PolityGovernanceService.Proposal ProposeStateMedia(WorldState world, Polity polity, int year,
+            PolityGovernanceService governance)
+        {
+            if (world.PolityLanguageActions.Any(a => a.State == PolityLanguageActionState.Active
+                && a.Type == PolityLanguageActionType.StateMedia && a.PolityId == polity.Id)) return null;
+            var standard = world.Settlements.FirstOrDefault(s => s.Id == polity.OfficialStandardSettlementId);
+            if (standard == null) return null;
+            double benefit, cost;
+            double net = governance.StateMediaNet(world, polity, out benefit, out cost);
+            if (net <= 0) return null;
+            return new PolityGovernanceService.Proposal
+            {
+                Kind = PolityGovernanceService.GovernanceKind.StateMedia,
+                Net = net, Benefit = benefit, Cost = cost, TargetSettlementId = EffectiveCapitalId(world, polity)
+            };
+        }
+
+        private PolityGovernanceService.Proposal ProposeBilingual(WorldState world, Polity polity, int year,
+            PolityGovernanceService governance)
+        {
+            if (world.PolityLanguageActions.Count(a => a.State == PolityLanguageActionState.Active
+                && a.Type == PolityLanguageActionType.BilingualAdmin && a.PolityId == polity.Id) >= 2) return null;
+            PolityGovernanceService.Proposal best = null;
+            foreach (var unit in world.Settlements.Where(p => p.PolityId == polity.Id
+                && p.LinguisticIntegration < 0.55 && !p.OccupiedByPolityId.HasValue
+                && !world.PolityLanguageActions.Any(a => a.State == PolityLanguageActionState.Active
+                    && a.Type == PolityLanguageActionType.BilingualAdmin && a.TargetSettlementId == p.Id)))
+            {
+                double benefit, cost;
+                double net = governance.BilingualNet(world, polity, unit, out benefit, out cost);
+                if (net <= 0) continue;
+                if (best == null || net > best.Net)
+                    best = new PolityGovernanceService.Proposal
+                    {
+                        Kind = PolityGovernanceService.GovernanceKind.Bilingual,
+                        Net = net, Benefit = benefit, Cost = cost, TargetSettlementId = unit.Id
+                    };
+            }
+            return best;
+        }
+
+        private bool TrySuppression(WorldState world, Polity polity, int year, PolityGovernanceService.Proposal proposal)
+        {
+            // v1.13 修复：执行必须用账本选中的目标（Proposal.TargetSettlementId / TargetSchoolId）。
+            // 旧实现重新扫描聚落、只按“支持≥30 且有院舍”取支持最高者，既不看冲突/认同门槛、也不看净收益，
+            // 会出现“账本选甲、执行却查封乙”甚至绕开门槛的执行偏差。
+            if (proposal == null || proposal.TargetSettlementId == 0 || proposal.TargetSchoolId == 0) return false;
+            if (world.Events.Any(e => e.Year == year && e.EventType == "CANON_ADOPTED"
+                && e.PolityId == polity.Id)) return false;
+            Settlement settle = world.Settlements.FirstOrDefault(p => p.Id == proposal.TargetSettlementId
+                && p.PolityId == polity.Id && p.AutonomyLevel < 2 && !p.OccupiedByPolityId.HasValue);
+            if (settle == null) return false;
+            if (world.PolityLanguageActions.Any(a => a.Type == PolityLanguageActionType.Suppress
+                && a.TargetSettlementId == settle.Id && a.StartYear > year - 5)) return false;
+            School targetSchool = world.Schools.FirstOrDefault(s => s.Id == proposal.TargetSchoolId
+                && s.Status == SchoolStatus.Active && s.Id != polity.AdoptedSchoolId);
+            if (targetSchool == null) return false;
+            var targetHouses = world.Houses.Where(h => h.SchoolId == targetSchool.Id
+                && h.SettlementId == settle.Id && h.State != HouseState.Destroyed).ToList();
+            if (targetHouses.Count == 0) return false;
+            double support = SupportInSettlement(world, targetSchool.Id, settle.Id);
+            if (support < 30) return false;
+            if (TreatyMath.HasOpenSchoolObligation(world, polity.Id, targetSchool.Id, year)) return false;
+
+            var action = new PolityLanguageAction
+            {
+                Id = world.NextLanguageActionId++,
+                PolityId = polity.Id,
+                Type = PolityLanguageActionType.Suppress,
+                TargetSettlementId = settle.Id,
+                TargetSchoolId = targetSchool.Id,
+                StartYear = year,
+                State = PolityLanguageActionState.Active,
+                AnnualLegitimacyCost = 0
+            };
+            world.PolityLanguageActions.Add(action);
+            polity.LastLanguageAdminYear = year;
+            polity.Legitimacy = Math.Max(0, polity.Legitimacy - 5);
+            foreach (var house in targetHouses)
+            {
+                house.WarningYear = year;
+                house.PendingSeizureYear = year + 1;
+            }
+            // v1.13：镇压有到期（8 年）；到期后自动解除并重新接纳该派，避免“一查永查”。
+            if (polity.SuppressionExpiryYear == null) polity.SuppressionExpiryYear = new Dictionary<int, int>();
+            polity.SuppressionExpiryYear[targetSchool.Id] = year + 8;
+            if (!polity.SuppressedSchoolIds.Contains(targetSchool.Id))
+                polity.SuppressedSchoolIds.Add(targetSchool.Id);
+            world.Events.Add(new WorldEvent
+            {
+                Id = world.NextEventId++,
+                Year = year,
+                EventType = "SUPPRESSION_WARNING",
+                Title = polity.Name + " 拟查封 " + targetSchool.Name + "（" + settle.Name + "）",
+                Description = "一年应对窗口；次年执行查封。政权接纳度 −15",
+                PolityId = polity.Id,
+                SettlementId = settle.Id
+            });
+            _schools.ChangePolityRelation(world, targetSchool.Id, polity.Id, -15, year, "政权拟查封该派");
+            return true;
         }
 
         /// <summary>镇压执行：查封院舍、名望/支持下降，并可能触发反弹。</summary>
@@ -535,8 +764,12 @@ namespace LinguaTide.Engine.Politics
             if (world == null || !world.PoliticsEnabled) return;
             foreach (var polity in world.Polities.Where(p => p.Status == PolityStatus.Active).OrderBy(p => p.Id))
             {
+                // v1.13：镇压到期自动解除——不再“一查永查”，政权可重新接纳该派。
+                ExpireSuppressions(world, polity, year);
                 double cost = world.PolityLanguageActions.Where(a => a.PolityId == polity.Id
                     && a.State == PolityLanguageActionState.Active).Sum(a => a.AnnualLegitimacyCost);
+                // v1.13：整饬吏治 → 语言行政正统性成本 × policyReformAdminRatio（吏治清明，行政开支更省）
+                if (cost > 0 && polity.ActivePolicy == PolicyReform) cost *= _conf.PolicyReformAdminRatio;
                 if (cost > 0)
                 {
                     double lowPenalty = world.Settlements.Any(p => p.PolityId == polity.Id
@@ -556,7 +789,8 @@ namespace LinguaTide.Engine.Politics
                             && s.Status == SettlementStatus.Active && s.PolityId == polity.Id);
                         if (target != null && target.LinguisticIntegration >= 0.55
                             && !HasLegitimacyGain(world, polity.Id, "LANGUAGE_BENEFIT_OFFICIAL_SCHOOL"))
-                            GainLegitimacy(world, polity, 2.0, "LANGUAGE_BENEFIT_OFFICIAL_SCHOOL", "官学见效", year);
+                            GainLegitimacy(world, polity, 2.0 * OfficialSchoolPolicyMul(polity),
+                                "LANGUAGE_BENEFIT_OFFICIAL_SCHOOL", "官学见效", year);
                     }
                     else if (action.Type == PolityLanguageActionType.StateMedia && age == 5)
                     {
@@ -575,6 +809,30 @@ namespace LinguaTide.Engine.Politics
             }
         }
 
+        /// <summary>v1.13：镇压到期自动解除。写入 SuppressionExpiryYear 的派到期后从 SuppressedSchoolIds 移除并写事件。</summary>
+        private void ExpireSuppressions(WorldState world, Polity polity, int year)
+        {
+            if (polity.SuppressionExpiryYear == null || polity.SuppressionExpiryYear.Count == 0) return;
+            foreach (var kv in polity.SuppressionExpiryYear.OrderBy(k => k.Key).ToList())
+            {
+                if (kv.Value > year) continue;
+                int schoolId = kv.Key;
+                polity.SuppressionExpiryYear.Remove(schoolId);
+                if (polity.SuppressedSchoolIds.Remove(schoolId))
+                {
+                    world.Events.Add(new WorldEvent
+                    {
+                        Id = world.NextEventId++,
+                        Year = year,
+                        EventType = "SUPPRESSION_LIFTED",
+                        Title = polity.Name + " 解除对 " + (world.Schools.FirstOrDefault(s => s.Id == schoolId)?.Name ?? "学派") + " 的镇压",
+                        Description = "镇压到期，重新接纳该派",
+                        PolityId = polity.Id,
+                        PayloadJson = "{\"schoolId\":" + schoolId + "}"
+                    });
+                }
+            }
+        }
         private static bool HasLegitimacyGain(WorldState world, int polityId, string cause)
         {
             return world.Events.Any(e => e.EventType == "LEGITIMACY_GAIN" && e.PolityId == polityId
@@ -596,7 +854,13 @@ namespace LinguaTide.Engine.Politics
             });
         }
 
-        private static string PolicyDisplayName(string code)
+        /// <summary>v1.13：整饬吏治下官学见效奖励倍率（policyOfficialSchoolRatio），其余为 1。</summary>
+        private double OfficialSchoolPolicyMul(Polity polity)
+        {
+            return polity != null && polity.ActivePolicy == PolicyReform ? _conf.PolicyOfficialSchoolRatio : 1.0;
+        }
+
+        public static string PolicyDisplayName(string code)
         {
             switch (code)
             {
@@ -608,16 +872,23 @@ namespace LinguaTide.Engine.Politics
             }
         }
 
-        private static double PolicyMilitaryMul(string code)
+        public static string PolicyDescription(string code)
         {
             switch (code)
             {
-                case PolicyRitual: return 0.90;
-                case PolicyRelief: return 0.85;
-                case PolicyRearm: return 1.15;
-                case PolicyReform: return 0.97;
-                default: return 1.0;
+                case PolicyRitual: return "正统性 +0.5/年；施行当年忠诚 +4，此后 0.4/年；兵力 ×0.90";
+                case PolicyRelief: return "忠诚 +0.4/年；紧张 −0.02/年；独立进度停滞；兵力 ×0.85";
+                case PolicyRearm: return "兵力 ×1.15；战争疲惫 +5/年（少 +1）；正统性 −0.2/年；忠诚 −0.3/年；紧张 +0.04/年";
+                case PolicyReform: return "正统性 +0.5/年；紧张 −0.01/年；语言行政成本 ×0.5；官学效果 ×0.7；忠诚 −0.15/年；兵力 ×0.97";
+                default: return "";
             }
+        }
+
+        /// <summary>v1.13：国策对兵力的倍率（取自 balance.politics.policyRearmMilitaryMul）。</summary>
+        private double PolicyMilitaryMul(string code)
+        {
+            return code == PolicyRearm ? _conf.PolicyRearmMilitaryMul : code == PolicyRitual ? 0.90
+                : code == PolicyRelief ? 0.85 : code == PolicyReform ? 0.97 : 1.0;
         }
 
         /// <summary>
@@ -626,16 +897,33 @@ namespace LinguaTide.Engine.Politics
         /// </summary>
         public void RunPoliticalPolicies(WorldState world, int year)
         {
-            if (world == null || !world.PoliticsEnabled || year % 10 != 0) return;
+            if (world == null || !world.PoliticsEnabled) return;
+            // v1.13：国策窗口不再是“逢 10 年才看”——任期内（PolicyEndYear 之前）维持不动，
+            // 期满或从未施行时，在任意 5 年倍数的行政窗口（year % 5 == 0）可以重选；切换受 policySwitchCooldownYears 冷却限制。
+            if (year % 5 != 0) return;
             foreach (var polity in world.Polities.Where(p => p.Status == PolityStatus.Active).OrderBy(p => p.Id).ToList())
             {
+                // 任期未满：维持现任国策；已到期：当期届满，国策清空，待本窗口重选。
                 if (!string.IsNullOrEmpty(polity.ActivePolicy) && year < polity.PolicyEndYear) continue;
                 if (!string.IsNullOrEmpty(polity.ActivePolicy) && year >= polity.PolicyEndYear)
                 {
+                    world.Events.Add(new WorldEvent
+                    {
+                        Id = world.NextEventId++,
+                        Year = year,
+                        EventType = "POLICY_EXPIRED",
+                        Title = polity.Name + " 国策 " + PolicyDisplayName(polity.ActivePolicy) + " 任期届满",
+                        Description = polity.ActivePolicy,
+                        PolityId = polity.Id
+                    });
                     polity.ActivePolicy = "";
                 }
-                var members = world.Settlements.Where(s => s.Status == SettlementStatus.Active && s.PolityId == polity.Id)
-                    .OrderBy(s => s.Id).ToList();
+                // 切换冷却：距离上次施行/续任不足 policySwitchCooldownYears 的，本窗口不得新立或改施国策（静观）。
+                bool canSwitch = string.IsNullOrEmpty(polity.LastPolicyCode)
+                    || year - polity.LastPolicyYear >= _conf.PolicySwitchCooldownYears;
+                bool canEnact = polity.Legitimacy >= _conf.PolicyMinLegitimacy;
+                var members = world.Settlements.Where(s => s.Status == SettlementStatus.Active
+                    && s.PolityId == polity.Id).OrderBy(s => s.Id).ToList();
                 double avgLoyalty = members.Count == 0 ? 60.0 : members.Average(s => s.PoliticalLoyalty);
                 double avgTension = members.Count == 0 ? 0.0 : members.Average(s => s.Tension);
                 bool atWar = polity.IsAtWar;
@@ -658,6 +946,15 @@ namespace LinguaTide.Engine.Politics
                     new DecisionCandidate { CandidateKey = PolicyRearm, ActionCode = PolicyRearm, TargetId = polity.Id, Score = sRearm, Class = DecisionClass.High, Legal = true },
                     new DecisionCandidate { CandidateKey = PolicyReform, ActionCode = PolicyReform, TargetId = polity.Id, Score = sReform, Class = DecisionClass.High, Legal = true }
                 };
+                // 门槛与冷却：不满足落地条件的国策不可选（Legal=false）：
+                // 正统性 < policyMinLegitimacy 时不得新立国策；距离上次换策不足冷却时不得改施他策。
+                // v1.13 实施细则：正统性不足或处于切换冷却期内时，不得新立/改施国策（只能静观）；
+                // 冷却期满后（year - LastPolicyYear ≥ policySwitchCooldownYears）才可在窗口重选。
+                foreach (var c in candidates)
+                {
+                    if (c.ActionCode == "NONE") continue;
+                    c.Legal = canEnact && canSwitch;
+                }
                 DecisionOutcome outcome = _decisions.Decide(world, new DecisionRequest
                 {
                     StageCode = "POLICY",
@@ -669,19 +966,32 @@ namespace LinguaTide.Engine.Politics
                 });
                 if (outcome.Chosen == null) continue;
                 string chosen = outcome.Chosen.ActionCode;
-                polity.LastPolicyYear = year;
                 if (chosen == "NONE")
                 {
-                    polity.ActivePolicy = "";
-                    polity.PolicyEndYear = year;
                     continue;
                 }
+                bool isSwitch = !string.IsNullOrEmpty(polity.LastPolicyCode) && polity.LastPolicyCode != chosen;
+                string previous = polity.LastPolicyCode ?? "";
                 polity.ActivePolicy = chosen;
-                polity.PolicyEndYear = year + 10;
+                polity.PolicyEndYear = year + _conf.PolicyTermYears;
+                polity.LastPolicyYear = year;
+                polity.LastPolicyCode = chosen;
+                if (isSwitch && !string.IsNullOrEmpty(previous))
+                {
+                    // 换策的过渡代价：全国忠诚 −2、正统性 −2（一次性）；任期届满重选同策不算换策。
+                    foreach (var st in members)
+                        st.PoliticalLoyalty = Math.Max(0.0, st.PoliticalLoyalty - 2.0);
+                    polity.Legitimacy = Math.Max(0.0, polity.Legitimacy - 2.0);
+                }
                 if (chosen == PolicyRitual)
                 {
                     foreach (var st in members)
-                        st.PoliticalLoyalty = Math.Min(100.0, st.PoliticalLoyalty + 4.0);
+                        st.PoliticalLoyalty = Math.Min(100.0, st.PoliticalLoyalty + _conf.PolicyRitualFirstGain);
+                }
+                else if (chosen == PolicyRearm)
+                {
+                    // 整军经武：立策当年全国战争疲惫 −10（一次性），并按年 −0.2 正统性（见 ApplyPolicyLegitimacy）
+                    polity.WarExhaustion = Math.Max(0, polity.WarExhaustion - 10);
                 }
                 world.Events.Add(new WorldEvent
                 {
@@ -689,20 +999,23 @@ namespace LinguaTide.Engine.Politics
                     Year = year,
                     EventType = "POLICY_ENACTED",
                     Title = polity.Name + " 施行国策：" + PolicyDisplayName(chosen),
-                    Description = chosen,
-                    PolityId = polity.Id
+                    Description = chosen + "：" + PolicyDescription(chosen),
+                    PolityId = polity.Id,
+                    PayloadJson = "{\"policy\":\"" + chosen + "\",\"endYear\":" + polity.PolicyEndYear + "}"
                 });
             }
         }
 
-        /// <summary>v1.12 补丁：国策每年正统性流（恢复/扣减之前结算）。</summary>
-        private static void ApplyPolicyLegitimacy(Polity polity)
+        /// <summary>v1.12 补丁：国策每年正统性流（恢复/扣减之前结算）；v1.13：数值取自配置。</summary>
+        private void ApplyPolicyLegitimacy(Polity polity)
         {
             if (polity == null || string.IsNullOrEmpty(polity.ActivePolicy)) return;
-            if (polity.ActivePolicy == PolicyRitual || polity.ActivePolicy == PolicyReform)
+            if (polity.ActivePolicy == PolicyRitual)
                 polity.Legitimacy = Math.Min(100.0, polity.Legitimacy + 0.5);
+            else if (polity.ActivePolicy == PolicyReform)
+                polity.Legitimacy = Math.Min(100.0, polity.Legitimacy + _conf.PolicyReformLegitimacy);
             else if (polity.ActivePolicy == PolicyRearm)
-                polity.Legitimacy = Math.Max(0.0, polity.Legitimacy - 0.2);
+                polity.Legitimacy = Math.Max(0.0, polity.Legitimacy + _conf.PolicyRearmLegitimacy);
         }
 
         public void ProcessWars(WorldState world, int year)
@@ -730,6 +1043,9 @@ namespace LinguaTide.Engine.Politics
             UpdateBlockades(world, year);
             foreach (var tempPol in world.Polities.Where(p => p.Status == PolityStatus.Active).OrderBy(p => p.Id).ToList())
                 UpdateTemporaryCapital(world, tempPol, year);
+            // v1.12 修订：首都自治规则（有首都=0、被占=1、非首都=1），每年兜底统一一次。
+            foreach (var autPol in world.Polities.Where(p => p.Status == PolityStatus.Active).OrderBy(p => p.Id).ToList())
+                ApplyCapitalAutonomy(world, autPol);
             var settlementCounts = world.Settlements.Where(s => s.Status == SettlementStatus.Active)
                 .GroupBy(p => p.PolityId).ToDictionary(g => g.Key, g => g.Count());
             foreach (var st in world.Settlements.Where(s => s.Status == SettlementStatus.Active).OrderBy(s => s.Id))
@@ -773,13 +1089,13 @@ namespace LinguaTide.Engine.Politics
                     if (over > 0)
                         st.Tension = Math.Min(1.0, st.Tension + Math.Min(0.10, 0.02 * over));
                 }
-                // v1.12 补丁：国策对聚落 Tension 的每年修正
+                // v1.12 补丁：国策对聚落 Tension 的每年修正；v1.13：数值取自配置
                 if (owner.ActivePolicy == PolicyRelief)
-                    st.Tension = Math.Max(0.0, st.Tension - 0.02);
+                    st.Tension = Math.Max(0.0, st.Tension - _conf.PolicyReliefTension);
                 else if (owner.ActivePolicy == PolicyRearm)
-                    st.Tension = Math.Min(1.0, st.Tension + 0.04);
+                    st.Tension = Math.Min(1.0, st.Tension + _conf.PolicyRearmTension);
                 else if (owner.ActivePolicy == PolicyReform)
-                    st.Tension = Math.Max(0.0, st.Tension - 0.01);
+                    st.Tension = Math.Max(0.0, st.Tension - _conf.PolicyReformTension);
                 if (st.LinguisticIntegration < 0.50) st.LowLinguisticYears++;
                 else if (st.LinguisticIntegration >= 0.55 || st.LowLinguisticYears > 0) st.LowLinguisticYears = 0;
             }
@@ -1100,6 +1416,9 @@ namespace LinguaTide.Engine.Politics
             polity.LastCoupYear = year;
             polity.LowLegitimacyYears = 0;
             newPolity.LastCoupYear = year;
+            // 双方首都均为自治 0 级；失去首都身份的聚落回到普通 1 级。
+            ApplyCapitalAutonomy(world, polity);
+            ApplyCapitalAutonomy(world, newPolity);
             world.Events.Add(new WorldEvent
             {
                 Id = world.NextEventId++,
@@ -1233,6 +1552,35 @@ namespace LinguaTide.Engine.Politics
             return !s.OccupiedByPolityId.HasValue || s.OccupiedByPolityId.Value == polityId;
         }
 
+        /// <summary>
+        /// v1.12 修订：首都自治规则（统一出口，所有改 AutonomyLevel 后调用）——
+        /// 仍存在的首都（法理首都 CapitalSettlementId + 有效临时首都 TemporaryCapitalSettlementId）
+        /// 默认为自治 0 级且不能改变；被敌方占领时降为 1 级，光复/撤销后回到 0 级；
+        /// 不再担任首都者（迁都后的原首都、被撤销的临时首都）恢复普通 1 级（被占领的也保持 1 级）。
+        /// 只处理“仍属于本政权且存活”的聚落；已割让/被吞并的聚落不在本政权名下，不在此处理。
+        /// </summary>
+        public static void ApplyCapitalAutonomy(WorldState world, Polity polity)
+        {
+            if (polity == null || world == null) return;
+            foreach (Settlement st in world.Settlements)
+                if (st.Status == SettlementStatus.Active && st.PolityId == polity.Id && st.AutonomyLevel == 0)
+                    st.AutonomyLevel = 1;
+            if (polity.Status != PolityStatus.Active) return;
+            var seats = new HashSet<int>();
+            if (polity.CapitalSettlementId > 0) seats.Add(polity.CapitalSettlementId);
+            if (polity.TemporaryCapitalSettlementId.HasValue) seats.Add(polity.TemporaryCapitalSettlementId.Value);
+            foreach (Settlement st in world.Settlements)
+            {
+                if (st.Status != SettlementStatus.Active || st.PolityId != polity.Id || !seats.Contains(st.Id)) continue;
+                st.AutonomyLevel = IsSeatOccupiedByEnemy(st, polity.Id) ? 1 : 0;
+            }
+        }
+
+        private static bool IsSeatOccupiedByEnemy(Settlement st, int polityId)
+        {
+            return st.OccupiedByPolityId.HasValue && st.OccupiedByPolityId.Value != polityId;
+        }
+
         /// <summary>v1.12：实际行政治所——有效临时首都优先，否则法理原都（CapitalSettlementId）。</summary>
         public static int EffectiveCapitalId(WorldState world, Polity polity)
         {
@@ -1278,6 +1626,7 @@ namespace LinguaTide.Engine.Politics
                         PolityId = polity.Id,
                         SettlementId = polity.CapitalSettlementId
                     });
+                    ApplyCapitalAutonomy(world, polity);
                 }
                 return;
             }
@@ -1312,6 +1661,7 @@ namespace LinguaTide.Engine.Politics
             {
                 polity.TemporaryCapitalSettlementId = null;
             }
+            ApplyCapitalAutonomy(world, polity);
         }
 
         /// <summary>v1.12：由一组聚落（相邻聚落组）独立成新政权。</summary>
@@ -1345,6 +1695,8 @@ namespace LinguaTide.Engine.Politics
                 st.OccupiedByPolityId = null;
                 st.OccupiedSinceYear = null;
             }
+            // 新政权首都（cap）应为自治 0 级；其余成员保持普通 1 级。
+            ApplyCapitalAutonomy(world, successor);
             world.Events.Add(new WorldEvent
             {
                 Id = world.NextEventId++,
@@ -1563,13 +1915,15 @@ namespace LinguaTide.Engine.Politics
                 {
                     settlement.PoliticalLoyalty = Math.Min(60.0, settlement.PoliticalLoyalty + 0.2);
                 }
-                // v1.12 补丁：国策每年忠诚修正（计入单年 |Δ|≤1.5 封顶）
+                // v1.12 补丁：国策每年忠诚修正（计入单年 |Δ|≤1.5 封顶）；v1.13：数值取自配置
                 if (polity.ActivePolicy == PolicyRelief)
-                    settlement.PoliticalLoyalty = Math.Min(100.0, settlement.PoliticalLoyalty + 0.4);
+                    settlement.PoliticalLoyalty = Math.Min(100.0, settlement.PoliticalLoyalty + _conf.PolicyReliefLoyalty);
                 else if (polity.ActivePolicy == PolicyRearm)
-                    settlement.PoliticalLoyalty = Math.Max(0.0, settlement.PoliticalLoyalty - 0.3);
+                    settlement.PoliticalLoyalty = Math.Max(0.0, settlement.PoliticalLoyalty + _conf.PolicyRearmLoyalty);
                 else if (polity.ActivePolicy == PolicyReform)
-                    settlement.PoliticalLoyalty = Math.Max(0.0, settlement.PoliticalLoyalty - 0.15);
+                    settlement.PoliticalLoyalty = Math.Max(0.0, settlement.PoliticalLoyalty + _conf.PolicyReformLoyalty);
+                else if (polity.ActivePolicy == PolicyRitual)
+                    settlement.PoliticalLoyalty = Math.Min(100.0, settlement.PoliticalLoyalty + _conf.PolicyRitualLoyalty);
                 double num21 = settlement.PoliticalLoyalty - politicalLoyalty;
                 if (num21 > 1.5)
                 {
@@ -1716,9 +2070,9 @@ namespace LinguaTide.Engine.Politics
         settlement.CulturalAffinities[cultureId] = Math.Max(0.0, value);
     }
 
-    public void RunCultureReview(WorldState world, int year)
+    public void RunCultureReview(WorldState world, int year, bool force = false)
     {
-        if (world == null || !world.PoliticsEnabled || year % 10 != 0)
+        if (world == null || !world.PoliticsEnabled || (!force && year % 10 != 0))
         {
             return;
         }
@@ -1727,6 +2081,45 @@ namespace LinguaTide.Engine.Politics
             orderby p.Id
             select p)
         {
+            // v1.13：游说成功标记在每个政权的文化复盘开始时先消费（快照），
+            // 否则无国家学派可立时循环 early continue 会让标记残留。
+            var lobbySnapshot = world.SchoolLobbies.Where(l => l.PolityId == polity.Id && l.PendingSuccess)
+                .Select(l => l.SchoolId).ToList();
+            foreach (var lobby in world.SchoolLobbies.Where(l => l.PolityId == polity.Id && l.PendingSuccess))
+                lobby.PendingSuccess = false;
+            // v1.13：游说成功 → 该政权在本次 10 年复盘给该派发“讲学许可”（LECTURING_PERMIT，10 年）：
+            // 期限内本派在该政权境内顺化讲学与建舍无需其他许可（6.6）。已有生效许可不重复发。
+            foreach (int lobbySchoolId in lobbySnapshot)
+            {
+                School lobbySchool = world.Schools.FirstOrDefault(s => s.Id == lobbySchoolId && s.Status == SchoolStatus.Active);
+                if (lobbySchool == null) continue;
+                bool hasPermit = world.LanguageCommissions.Any(c => c.SchoolId == lobbySchoolId && c.PolityId == polity.Id
+                    && c.Type == CommissionTypeCode.LecturingPermit && c.Active && c.EndYear > year);
+                if (hasPermit) continue;
+                world.LanguageCommissions.Add(new LanguageCommission
+                {
+                    Id = world.NextCommissionId++,
+                    SchoolId = lobbySchoolId,
+                    PolityId = polity.Id,
+                    SettlementId = 0,
+                    Type = CommissionTypeCode.LecturingPermit,
+                    StartYear = year,
+                    EndYear = year + 10,
+                    Active = true,
+                    Fulfilled = false,
+                    Source = "LOBBY"
+                });
+                world.Events.Add(new WorldEvent
+                {
+                    Id = world.NextEventId++,
+                    Year = year,
+                    EventType = "LECTURING_PERMIT_GRANTED",
+                    Title = polity.Name + " 向 " + lobbySchool.Name + " 发出讲学许可（10 年）",
+                    Description = "游说成功：期限内本派在该政权境内顺化讲学与建舍无需其他许可",
+                    PolityId = polity.Id,
+                    PayloadJson = "{\"schoolId\":" + lobbySchoolId + "}"
+                });
+            }
             if (polity.StateCultureCandidateId.HasValue && polity.StateCultureShareYears >= 5)
             {
                 int stateCultureId = polity.StateCultureId;
@@ -1768,88 +2161,7 @@ namespace LinguaTide.Engine.Politics
                     PolityId = polity.Id
                 });
             }
-            TrySupportCourtSchool(world, polity, year);
-            DecisionRequest decisionRequest = new DecisionRequest
-            {
-                StageCode = "CULTURE_REVIEW",
-                DecisionCode = "CANON",
-                Year = year,
-                ActorId = polity.Id,
-                Threshold = 0.05,
-                Candidates = new List<DecisionCandidate>()
-            };
-            School school = (polity.AdoptedSchoolId.HasValue ? world.Schools.FirstOrDefault((School s) => s.Id == polity.AdoptedSchoolId.Value) : null);
-            double num4 = ((school != null) ? AdoptionScore(world, polity, school) : 0.0);
-            foreach (School school2 in from s in world.Schools
-                where s.Status == SchoolStatus.Active
-                orderby s.Id
-                select s)
-            {
-                if (school2.Id != polity.AdoptedSchoolId && school2.Standing >= 40.0 && (world.Houses.Any((House h) => h.SchoolId == school2.Id && h.State != HouseState.Destroyed && world.Settlements.Any((Settlement s) => s.Id == h.SettlementId && s.PolityId == polity.Id)) || SupportInPolity(world, school2.Id, polity.Id) >= 100.0))
-                {
-                    double num5 = AdoptionScore(world, polity, school2);
-                    if ((school != null || !(num5 < 0.45)) && (school == null || !(num5 < num4 + 0.15)))
-                    {
-                        decisionRequest.Candidates.Add(new DecisionCandidate
-                        {
-                            CandidateKey = "ADOPT|" + school2.Id,
-                            ActionCode = "ADOPT",
-                            TargetId = school2.Id,
-                            Score = Math.Min(1.0, num5),
-                            Class = DecisionClass.High,
-                            Legal = true
-                        });
-                    }
-                }
-            }
-            DecisionOutcome outcome = _decisions.Decide(world, decisionRequest);
-            if (outcome.Chosen == null)
-            {
-                continue;
-            }
-            School school3 = world.Schools.FirstOrDefault((School s) => s.Id == outcome.Chosen.TargetId);
-            if (school3 == null)
-            {
-                continue;
-            }
-            CanonVersion currentCanon = _schools.GetCurrentCanon(world, school3.Id);
-            if (currentCanon == null)
-            {
-                continue;
-            }
-            if (polity.AdoptedSchoolId.HasValue && polity.AdoptedSchoolId.Value != school3.Id)
-            {
-                School school4 = world.Schools.FirstOrDefault((School s) => s.Id == polity.AdoptedSchoolId.Value);
-                polity.Legitimacy = Math.Max(0.0, polity.Legitimacy - 10.0);
-                if (school4 != null)
-                {
-                    SchoolPolityRelation orCreatePolityRelation = _schools.GetOrCreatePolityRelation(world, school4.Id, polity.Id);
-                    orCreatePolityRelation.Value = Math.Max(-100.0, orCreatePolityRelation.Value - 10.0);
-                }
-                world.Events.Add(new WorldEvent
-                {
-                    Id = world.NextEventId++,
-                    Year = year,
-                    EventType = "CANON_ABOLISHED",
-                    Title = polity.Name + " 废经",
-                    PolityId = polity.Id
-                });
-            }
-            else
-            {
-                polity.Legitimacy = Math.Max(0.0, polity.Legitimacy - 5.0);
-            }
-            polity.AdoptedSchoolId = school3.Id;
-            polity.AdoptedCanonVersion = currentCanon.Version;
-            _schools.ChangeStanding(world, school3, 15.0);
-            world.Events.Add(new WorldEvent
-            {
-                Id = world.NextEventId++,
-                Year = year,
-                EventType = "CANON_ADOPTED",
-                Title = polity.Name + " 采 " + school3.Name + " 经典 v" + currentCanon.Version,
-                PolityId = polity.Id
-            });
+            EvaluateStateSchool(world, polity, year, list, num);
         }
         RunVassalReviews(world, year);
     }
@@ -1950,7 +2262,7 @@ namespace LinguaTide.Engine.Politics
                 });
                 if (decisionOutcome2.Chosen != null && decisionOutcome2.Chosen.ActionCode == "INDEPENDENT")
                 {
-                    ReleaseVassal(world, vassal, overlord, year, _conf.VassalIndepTruceYears, "宗主保护失效");
+                    ReleaseVassal(world, vassal, overlord, year, _conf.VassalIndepTruceYears, "宗主保护失效", 0);
                 }
             }
         }
@@ -1998,7 +2310,7 @@ namespace LinguaTide.Engine.Politics
         });
     }
 
-    private void ReleaseVassal(WorldState world, Polity vassal, Polity overlord, int year, int truceYears, string reason)
+    private void ReleaseVassal(WorldState world, Polity vassal, Polity overlord, int year, int truceYears, string reason, int warId = 0)
     {
         vassal.OverlordPolityId = null;
         vassal.ProtectionBroken = false;
@@ -2028,50 +2340,231 @@ namespace LinguaTide.Engine.Politics
             EventType = "VASSAL_INDEPENDENCE",
             Title = vassal.Name + " 脱离 " + overlord.Name + " 独立（" + reason + "）",
             Description = "关系 −20；停战 " + truceYears + " 年",
-            PolityId = vassal.Id
+            PolityId = vassal.Id,
+            PayloadJson = "战争#" + warId
         });
     }
 
-    private void TrySupportCourtSchool(WorldState world, Polity polity, int year)
+    // ====================== v1.13 国家学派（State School） ======================
+    //
+    // 模型取代旧的“采经典”（AdoptionScore 打分 → 候选 → 抽样）。
+    //   · 政权对每个满足“立教条件”的学派候选，按“政权会得到的好处”排序，取最优一个立为国家学派；
+    //   · 国家学派有任期，每 20 年续期一次，不满足条件则失效；可换派但代价大（20 年冷却、正统性 −10）。
+    //   · 无抽签：要么满足条件，要么不满足。
+
+    private const int StateSchoolRenewYears = 20;
+    private const int StateSchoolSwitchCooldownYears = 20;
+
+    private void EvaluateStateSchool(WorldState world, Polity polity, int year, List<Settlement> members, double polityPopulation)
     {
-        if (polity.Legitimacy < 40.0 || year - polity.LastSchoolSupportYear < 20 || Enumerable.Count(world.Schools, (School s) => s.Status == SchoolStatus.Active) >= 4)
+        // 1) 已有国家学派：先看它是否还站得住（失效/换派评估）。
+        School incumbent = polity.AdoptedSchoolId.HasValue
+            ? world.Schools.FirstOrDefault(x => x.Id == polity.AdoptedSchoolId.Value) : null;
+        double incumbentShare = incumbent != null ? SupportShareInPolity(world, incumbent.Id, polity, members, polityPopulation) : 0.0;
+        // 失效条件：学派不在册 / 名望跌破 30 / 境内支持占比 < 0.05 / 被镇压。
+        if (incumbent != null && (incumbent.Status != SchoolStatus.Active
+            || incumbent.Standing < 30.0 || incumbentShare < 0.05
+            || (polity.SuppressedSchoolIds != null && polity.SuppressedSchoolIds.Contains(incumbent.Id))))
         {
-            return;
+            string why = incumbent.Status != SchoolStatus.Active ? "学派已不在册"
+                : incumbent.Standing < 30.0 ? "名望跌破 30"
+                : incumbentShare < 0.05 ? "境内支持占比跌破 5%" : "被镇压";
+            LostStateSchool(world, polity, incumbent, year, why);
+            incumbent = null;
+            incumbentShare = 0.0;
         }
-        List<School> list = world.Schools.Where((School s) => s.Status == SchoolStatus.Active).ToList();
-        School school = (polity.AdoptedSchoolId.HasValue ? world.Schools.FirstOrDefault((School s) => s.Id == polity.AdoptedSchoolId.Value) : null);
-        if (list.Count != 0 && (school == null || school.Status == SchoolStatus.Active) && !(list.Max((School s) => s.Standing) < 40.0))
+
+        // 2) 期满续期（v1.13 修复：先于换派评估。旧实现只有“没有任何其他够格学派”时才走续期分支，
+        // 场上一旦出现别的够格学派，续期就被跳过、直接进换派比较（多数不足 1.25 倍 → return），
+        // 导致 STATE_SCHOOL_RENEWED 少发、StateSchoolReviewYear 永不推进。现在只要条件仍满足就按时续期，
+        // 同时把官方标准范本刷新到国家学派的当前经典版本（国家学派是官方标准来源）。）
+        if (incumbent != null && polity.StateSchoolSince < year && year >= polity.StateSchoolReviewYear)
         {
-            return;
-        }
-        Settlement capital = world.Settlements.FirstOrDefault((Settlement s) => s.Id == EffectiveCapitalId(world, polity) && s.Status == SettlementStatus.Active);
-        if (capital == null)
-        {
-            return;
-        }
-        int num = ((_config.Balance.School == null) ? 2 : _config.Balance.School.LectureSlots);
-        if (Enumerable.Count(world.Houses, (House h) => h.SettlementId == capital.Id && h.Type == HouseType.Academy && h.State != HouseState.Destroyed) >= num)
-        {
-            return;
-        }
-        DoctrineCode doctrineCode = ((!world.Settlements.Any(p => p.PolityId == polity.Id && p.Status == SettlementStatus.Active && p.LinguisticIntegration < 0.55)) ? (world.Wars.Any((War w) => w.State == WarState.Active && world.WarParticipants.Any((WarParticipant p) => p.WarId == w.Id && p.PolityId == polity.Id && p.Active)) ? DoctrineCode.BaoYu : DoctrineCode.TongYi) : DoctrineCode.TongWen);
-        School school2 = _schools.CreateAiSchool(world, doctrineCode, capital.Id, polity.Name + "宫廷" + (_config.Doctrines[doctrineCode].Name ?? doctrineCode.ToString()) + "派");
-        if (school2 != null)
-        {
-            school2.Standing = 30.0;
-            _schools.AddOrSetSupport(world, school2.Id, capital.Id, 40.0);
-            polity.LastSchoolSupportYear = year;
-            polity.Legitimacy = Math.Max(0.0, polity.Legitimacy - 5.0);
+            polity.StateSchoolReviewYear = year + StateSchoolRenewYears;
+            CanonVersion renewedCanon = _schools.GetCurrentCanon(world, incumbent.Id);
+            if (renewedCanon != null) polity.AdoptedCanonVersion = renewedCanon.Version;
             world.Events.Add(new WorldEvent
             {
                 Id = world.NextEventId++,
                 Year = year,
-                EventType = "COURT_SCHOOL_FOUNDED",
-                Title = polity.Name + " 扶植宫廷学派 " + school2.Name,
+                EventType = "STATE_SCHOOL_RENEWED",
+                Title = polity.Name + " 续期国家学派：" + incumbent.Name,
+                Description = "任期满 " + StateSchoolRenewYears + " 年，条件仍满足，续期"
+                    + (renewedCanon != null ? "（范本 v" + renewedCanon.Version + "）" : ""),
                 PolityId = polity.Id,
-                SettlementId = capital.Id
+                PayloadJson = "{\"schoolId\":" + incumbent.Id + "}"
             });
         }
+
+        // 3) 评估每个“够格立教”的学派，按好处排序（能否换派另由 4) 判定）。
+        double bestScore = 0.0;
+        School bestSchool = null;
+        foreach (School school in world.Schools.Where(x => x.Status == SchoolStatus.Active).OrderBy(x => x.Id))
+        {
+            if (incumbent != null && school.Id == incumbent.Id) continue;
+            if (!CanBeStateSchool(world, polity, school, year, out double score)) continue;
+            if (score > bestScore)
+            {
+                bestScore = score;
+                bestSchool = school;
+            }
+        }
+
+        if (bestSchool == null) return;
+
+        // 4) 已有国家学派但出现了更强的候选 → 评估换派（20 年冷却 + 代价）。
+        if (incumbent != null)
+        {
+            if (polity.LastStateSchoolSwitchYear.HasValue
+                && year - polity.LastStateSchoolSwitchYear.Value < StateSchoolSwitchCooldownYears) return;
+            // 换派门槛：候选好处要明显高于现任（≥1.25 倍）才换，否则保持现状。
+            if (bestScore < StateSchoolScore(world, polity, incumbent) * 1.25) return;
+            polity.Legitimacy = Math.Max(0.0, polity.Legitimacy - 10.0);
+            _schools.ChangePolityRelation(world, incumbent.Id, polity.Id, -10.0, year, "国家学派被换");
+            world.Events.Add(new WorldEvent
+            {
+                Id = world.NextEventId++,
+                Year = year,
+                EventType = "CANON_ABOLISHED",
+                Title = polity.Name + " 废 " + incumbent.Name + " 的国家学派身份",
+                Description = "换派代价：正统性 −10，旧派接纳度 −10",
+                PolityId = polity.Id,
+                PayloadJson = "{\"schoolId\":" + incumbent.Id + "}"
+            });
+        }
+        else
+        {
+            // 首次设立：一次性正统性成本 −5。
+            polity.Legitimacy = Math.Max(0.0, polity.Legitimacy - 5.0);
+        }
+
+        // 5) 立为国家学派：与镇压互斥、加名望/接纳度、写入任期。
+        if (polity.SuppressedSchoolIds != null && polity.SuppressedSchoolIds.Contains(bestSchool.Id))
+        {
+            polity.SuppressedSchoolIds.Remove(bestSchool.Id);
+            if (polity.SuppressionExpiryYear != null) polity.SuppressionExpiryYear.Remove(bestSchool.Id);
+            world.Events.Add(new WorldEvent
+            {
+                Id = world.NextEventId++,
+                Year = year,
+                EventType = "SUPPRESSION_LIFTED",
+                Title = polity.Name + " 因立 " + bestSchool.Name + " 为国家学派而解除对其镇压",
+                Description = "国家学派与镇压不可并存",
+                PolityId = polity.Id,
+                PayloadJson = "{\"schoolId\":" + bestSchool.Id + "}"
+            });
+        }
+        var canon = _schools.GetCurrentCanon(world, bestSchool.Id);
+        polity.AdoptedSchoolId = bestSchool.Id;
+        // v1.13 修复：写入国家学派的范本版本 → GetOfficialStandardForm 才真正把该派经典当官方标准
+        //（旧实现该字段从未赋值，立国后官方标准仍等于首都词库）。
+        polity.AdoptedCanonVersion = canon != null ? (int?)canon.Version : null;
+        polity.StateSchoolSince = year;
+        polity.StateSchoolReviewYear = year + StateSchoolRenewYears;
+        if (incumbent != null) polity.LastStateSchoolSwitchYear = year;
+        _schools.ChangePolityRelation(world, bestSchool.Id, polity.Id, +25.0, year, "被立为国家学派");
+        _schools.ChangeStanding(world, bestSchool, 15.0);
+        world.Events.Add(new WorldEvent
+        {
+            Id = world.NextEventId++,
+            Year = year,
+            EventType = "STATE_SCHOOL_ESTABLISHED",
+            Title = polity.Name + " 立 " + bestSchool.Name + " 为国家学派"
+                + (canon != null ? "（范本 v" + canon.Version + "）" : ""),
+            Description = "国家学派身份 + 名望 +15；正统性 −5；境内该派每年支持 +0.5（上限 40）",
+            PolityId = polity.Id,
+            PayloadJson = "{\"schoolId\":" + bestSchool.Id + "}"
+        });
+    }
+
+    /// <summary>国家学派突然失去：清空身份 + 正统性 −5 + 事件。</summary>
+    private void LostStateSchool(WorldState world, Polity polity, School school, int year, string why)
+    {
+        polity.AdoptedSchoolId = null;
+        polity.AdoptedCanonVersion = null;
+        polity.StateSchoolSince = 0;
+        polity.Legitimacy = Math.Max(0.0, polity.Legitimacy - 5.0);
+        world.Events.Add(new WorldEvent
+        {
+            Id = world.NextEventId++,
+            Year = year,
+            EventType = "STATE_SCHOOL_LOST",
+            Title = polity.Name + " 失去国家学派：" + school.Name + "（" + why + "）",
+            Description = "国家学派失效：正统性 −5，重新回到“无国家学派”",
+            PolityId = polity.Id,
+            PayloadJson = "{\"schoolId\":" + school.Id + "}"
+        });
+    }
+
+    /// <summary>某学派是否够格被立为国家学派；够格时返回“政权好处分”。</summary>
+    private bool CanBeStateSchool(WorldState world, Polity polity, School school, int year, out double score)
+    {
+        score = 0.0;
+        // (a) 接触：境内有未毁院舍，或境内支持人口 ≥ 100。
+        bool hasHouse = world.Houses.Any(h => h.SchoolId == school.Id && h.State != HouseState.Destroyed
+            && world.Settlements.Any(x => x.Id == h.SettlementId && x.PolityId == polity.Id));
+        double supportPop = SupportInPolity(world, school.Id, polity.Id);
+        if (!hasHouse && supportPop < 100.0) return false;
+        // (b) 名望 ≥ 40；若学派对该政权有正字整理门槛减免，则门槛降低（沿用）。
+        double threshold = 40.0;
+        var rel = world.SchoolPolityRelations.FirstOrDefault(r => r.SchoolId == school.Id && r.PolityId == polity.Id);
+        if (rel != null && rel.StandingThresholdUntilYear >= year)
+            threshold = Math.Max(0, threshold - rel.StandingThresholdBonus);
+        if (school.Standing < threshold) return false;
+        // (c) 接纳度 ≥ 20（合作过、非敌对）。
+        if (_schools.PolityRelationValue(world, school.Id, polity.Id) < 20.0) return false;
+        // (d) 未被该国镇压；未与该国处于战争。
+        if (polity.SuppressedSchoolIds != null && polity.SuppressedSchoolIds.Contains(school.Id)) return false;
+        if (polity.IsAtWar) return false;
+        // (e) 政权自身条件：正统性 ≥ 50。
+        if (polity.Legitimacy < 50.0) return false;
+        // (f) 不立“境内占比过小”的学派（至少占该政权总人口 15%）。
+        if (SupportShareInPolitySafe(world, school.Id, polity) < 0.15) return false;
+        // 好处分：支持占比 × 0.3 + 范本一致率 × 0.2 + 名望 × 0.01 + 倾向度 × 0.5。
+        int agree = _schools.CanonAgreementCount(world, school, polity, out int comparable);
+        double agreement = comparable > 0 ? agree / (double)comparable : 0.0;
+        double inclination = rel != null && rel.CanonAffinityUntilYear >= year ? rel.CanonAffinityBonus : 0.0;
+        score = 0.3 * SupportShareInPolitySafe(world, school.Id, polity)
+            + 0.2 * agreement
+            + 0.01 * school.Standing
+            + 0.5 * SchoolService.Clamp(inclination, 0, 0.5);
+        return score > 0;
+    }
+
+    private double StateSchoolScore(WorldState world, Polity polity, School school)
+    {
+        int agree = _schools.CanonAgreementCount(world, school, polity, out int comparable);
+        double agreement = comparable > 0 ? agree / (double)comparable : 0.0;
+        var rel = world.SchoolPolityRelations.FirstOrDefault(r => r.SchoolId == school.Id && r.PolityId == polity.Id);
+        double inclination = rel != null && rel.CanonAffinityUntilYear >= world.Year ? rel.CanonAffinityBonus : 0.0;
+        return 0.3 * SupportShareInPolitySafe(world, school.Id, polity)
+            + 0.2 * agreement
+            + 0.01 * school.Standing
+            + 0.5 * SchoolService.Clamp(inclination, 0, 0.5);
+    }
+
+    private double SupportShareInPolitySafe(WorldState world, int schoolId, Polity polity)
+    {
+        var members = world.Settlements.Where(s => s.PolityId == polity.Id && s.Status == SettlementStatus.Active).ToList();
+        double pop = Math.Max(1.0, members.Sum(s => (double)s.Population));
+        return SupportShareInPolity(world, schoolId, polity, members, pop);
+    }
+
+    /// <summary>某学派在该政权的支持人口占比（0~1）。</summary>
+    private double SupportShareInPolity(WorldState world, int schoolId, Polity polity, List<Settlement> members, double polityPopulation)
+    {
+        if (members == null || members.Count == 0)
+        {
+            members = world.Settlements.Where(s => s.PolityId == polity.Id && s.Status == SettlementStatus.Active).ToList();
+        }
+        if (polityPopulation <= 0) polityPopulation = Math.Max(1.0, members.Sum(s => (double)s.Population));
+        double supportPop = 0.0;
+        foreach (var sup in world.SchoolSupports.Where(s => s.SchoolId == schoolId))
+        {
+            Settlement st = members.FirstOrDefault(x => x.Id == sup.SettlementId);
+            if (st != null) supportPop += st.Population * sup.Value / 100.0;
+        }
+        return Math.Min(1.0, supportPop / polityPopulation);
     }
 
     private double AdoptionScore(WorldState world, Polity polity, School school)
@@ -2085,7 +2578,12 @@ namespace LinguaTide.Engine.Politics
         bool flag = cultureCircle != null && cultureCircle.Id == polity.StateCultureId;
         Polity polity2 = ((start != null) ? world.Polities.FirstOrDefault((Polity p) => p.Id == start.PolityId) : null);
         bool flag2 = polity2 != null && polity2.Id != polity.Id && GetRelation(world, polity2.Id, polity.Id).Alliance;
-        return 0.4 * (school.Standing / 100.0) + 0.3 * Math.Min(1.0, num2 / num) + 0.2 * num4 + 0.1 * (double)((flag | flag2) ? 1 : 0);
+        // v1.13：同文派专属行为（官话推广等）带来的“范本一致率”临时加成（0.2 权重项）。
+        double canonBonus = 0.0;
+        var spRelation = world.SchoolPolityRelations.FirstOrDefault(r => r.SchoolId == school.Id && r.PolityId == polity.Id);
+        if (spRelation != null && spRelation.CanonAffinityUntilYear >= world.Year)
+            canonBonus = 0.2 * SchoolService.Clamp(spRelation.CanonAffinityBonus, 0, 0.5);
+        return 0.4 * (school.Standing / 100.0) + 0.3 * Math.Min(1.0, num2 / num) + 0.2 * num4 + 0.1 * (double)((flag | flag2) ? 1 : 0) + canonBonus;
     }
 
     private double SupportInPolity(WorldState world, int schoolId, int polityId)
@@ -2128,6 +2626,8 @@ namespace LinguaTide.Engine.Politics
             var members = world.Settlements.Where(s => s.PolityId == polity.Id && s.Status == SettlementStatus.Active)
                 .OrderBy(s => s.Id).ToList();
             if (members.Count == 0) { polity.LastGovernanceReviewYear = year; continue; }
+            // v1.12 修订：复核前先落实首都自治（原都/临时首都 = 0，被占 = 1），避免把被占首都误当普通聚落。
+            ApplyCapitalAutonomy(world, polity);
 
             var request = new DecisionRequest
             {
@@ -2139,9 +2639,10 @@ namespace LinguaTide.Engine.Politics
                 Candidates = new List<DecisionCandidate>()
             };
             // 1) 安抚：低忠诚 + 高语言认同 + 非直辖 + 非缓冲期
+            // v1.12 修订：仍存在的首都（原都/临时首都）不能提升；只有被占领的首都（降为 1 级）才可被安抚。
             foreach (var st in members)
             {
-                if (st.AutonomyLevel < 2 && st.AutonomyBufferUntilYear <= year
+                if (st.AutonomyLevel >= 1 && st.AutonomyLevel < 2 && st.AutonomyBufferUntilYear <= year
                     && st.PoliticalLoyalty < 35.0 && st.LanguageIdentity >= 60.0
                     && st.Id != EffectiveCapitalId(world, polity))
                 {
@@ -2198,6 +2699,8 @@ namespace LinguaTide.Engine.Politics
                     PolityId = polity.Id,
                     SettlementId = target.Id
                 });
+                // 若安抚误落到首都（原都/临时首都），立即收回为 0（被占则 1）。
+                ApplyCapitalAutonomy(world, polity);
             }
             else if (outcome.Chosen.ActionCode == "INTEGRATE")
             {
@@ -2212,6 +2715,8 @@ namespace LinguaTide.Engine.Politics
                     SettlementId = target.Id
                 });
             }
+            // 首都（原都/临时首都）自治恒为 0（被占则 1），复核调整后统一收回。
+            ApplyCapitalAutonomy(world, polity);
         }
     }
 
@@ -2233,14 +2738,12 @@ namespace LinguaTide.Engine.Politics
         {
             if (!item2.TradeAgreement && !item2.CultureAgreement && !item2.Alliance)
             {
-                if (item2.Value > 0.0)
-                {
-                    item2.Value = Math.Max(0.0, item2.Value - 1.0);
-                }
-                if (item2.Value < 0.0)
-                {
-                    item2.Value = Math.Min(0.0, item2.Value + 1.0);
-                }
+                // v1.12 7.10.4：关系无条约时每年向"语言亲缘基线"靠拢 1 点（不再是向 0 靠拢）。
+                double baseline = RelationBaseline(world, item2.PolityAId, item2.PolityBId);
+                if (item2.Value > baseline)
+                    item2.Value = Math.Max(baseline, item2.Value - 1.0);
+                else if (item2.Value < baseline)
+                    item2.Value = Math.Min(baseline, item2.Value + 1.0);
             }
             item2.LastUpdatedYear = year;
         }
@@ -2416,6 +2919,67 @@ namespace LinguaTide.Engine.Politics
                 });
             }
         }
+    }
+
+    /// <summary>
+    /// v1.12 7.10.4 外交语言亲缘基线：
+    ///   基线 = clamp(6 × 同文化圈 + g(双方官方标准源有效互通度), -10, 14)
+    ///   g：≥85 → +8；65–84 → +4；45–64 → 0；<45 → −6。
+    /// </summary>
+    public double RelationBaseline(WorldState world, int polityA, int polityB)
+    {
+        Polity a = world.Polities.FirstOrDefault(p => p.Id == polityA);
+        Polity b = world.Polities.FirstOrDefault(p => p.Id == polityB);
+        if (a == null || b == null) return 0.0;
+        double v = a.StateCultureId == b.StateCultureId ? 6.0 : 0.0;
+        int eff = StandardSourceIntelligibility(world, a, b);
+        if (eff >= 85) v += 8.0;
+        else if (eff >= 65) v += 4.0;
+        else if (eff >= 45) v += 0.0;
+        else v += -6.0;
+        return Math.Max(-10.0, Math.Min(14.0, v));
+    }
+
+    /// <summary>两政权官方标准源（首都）之间的有效互通度（采经典时用经典范本词形，否则用标准源聚落词形）。</summary>
+    private int StandardSourceIntelligibility(WorldState world, Polity a, Polity b)
+    {
+        if (a.AdoptedSchoolId.HasValue && a.AdoptedCanonVersion.HasValue
+            || b.AdoptedSchoolId.HasValue && b.AdoptedCanonVersion.HasValue)
+        {
+            // 采经典：用双方经典范本的 20 个核心词逐词比对
+            int same = 0, total = 0;
+            foreach (var m in world.Meanings.Where(x => x.IsCore).OrderBy(x => x.Id))
+            {
+                var fa = _schools.GetOfficialStandardForm(world, a, m.Id);
+                var fb = _schools.GetOfficialStandardForm(world, b, m.Id);
+                if (fa == null || fb == null) continue;
+                total++;
+                int len = Math.Max(fa.Form.Length, fb.Form.Length);
+                if (len == 0) { same++; continue; }
+                int dist = LevenshteinChars(fa.Form, fb.Form);
+                if (1.0 - (double)dist / len >= 0.5) same++;
+            }
+            if (total > 0) return (int)Math.Round(100.0 * same / total);
+        }
+        Settlement sa = world.Settlements.FirstOrDefault(s => s.Id == a.OfficialStandardSettlementId);
+        Settlement sb = world.Settlements.FirstOrDefault(s => s.Id == b.OfficialStandardSettlementId);
+        if (sa == null || sb == null) return 0;
+        return Effective(world, sa.Id, sb.Id);
+    }
+
+    private static int LevenshteinChars(string a, string b)
+    {
+        if (string.IsNullOrEmpty(a)) return b == null ? 0 : b.Length;
+        if (string.IsNullOrEmpty(b)) return a.Length;
+        int n = a.Length, m = b.Length;
+        var dp = new int[n + 1, m + 1];
+        for (int i = 0; i <= n; i++) dp[i, 0] = i;
+        for (int j = 0; j <= m; j++) dp[0, j] = j;
+        for (int i = 1; i <= n; i++)
+            for (int j = 1; j <= m; j++)
+                dp[i, j] = Math.Min(Math.Min(dp[i - 1, j] + 1, dp[i, j - 1] + 1),
+                    dp[i - 1, j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+        return dp[n, m];
     }
 
     private int Effective(WorldState world, int a, int b)
@@ -2788,7 +3352,8 @@ namespace LinguaTide.Engine.Politics
             EventType = "WAR_DECLARED",
             Title = attacker.Name + " 向 " + defender.Name + " 宣战（" + casus + "）",
             Description = "战争分数从 0 开始",
-            PolityId = attacker.Id
+            PolityId = attacker.Id,
+            PayloadJson = "战争#" + war.Id
         });
     }
 
@@ -3118,10 +3683,11 @@ namespace LinguaTide.Engine.Politics
         polity.TemporaryCapitalSettlementId = null;
         polity.OfficialStandardSettlementId = best.Id;
         polity.CapitalLostYears = 0;
-        // 新首府成为直辖（自治 0 级）；原首府若仍在己方且为直辖，恢复普通 1 级。
-        best.AutonomyLevel = Math.Min(best.AutonomyLevel, 1);
+        // 新首府自治 0 级；原首府若仍在己方且不再是首都，恢复普通 1 级。
+        best.AutonomyLevel = 0;
         if (previous != null && previous.PolityId == polity.Id && previous.AutonomyLevel == 0 && previous.Id != best.Id)
             previous.AutonomyLevel = 1;
+        ApplyCapitalAutonomy(world, polity);
         world.Events.Add(new WorldEvent
         {
             Id = world.NextEventId++,
@@ -3305,13 +3871,20 @@ namespace LinguaTide.Engine.Politics
     {
         if (war.CasusBelli == "INDEPENDENCE" && winner.Id == war.AttackerLeaderId)
         {
-            EndWar(world, war, year, WarState.EndedByPeace);
             if (s >= 40.0)
             {
-                ReleaseVassal(world, winner, loser, year, 0, "独立战争胜利");
+                SetWinner(war, winner, loser);
+                war.DeclaredFlag = MergeFlag(war.DeclaredFlag, "INDEPENDENCE");
+                EndWar(world, war, year, WarState.EndedByPeace);
+                ReleaseVassal(world, winner, loser, year, 0, "独立战争胜利", war.Id);
                 loser.Legitimacy = Math.Max(0.0, loser.Legitimacy - 10.0);
                 loser.LastDefeatYear = year;
                 GainLegitimacy(world, winner, 5.0, "WAR_VICTORY_INDEPENDENCE", "独立战争胜利", year);
+            }
+            else
+            {
+                war.DeclaredFlag = MergeFlag(war.DeclaredFlag, "RETURN");
+                EndWar(world, war, year, WarState.EndedByPeace);
             }
             return true;
         }
@@ -3325,6 +3898,8 @@ namespace LinguaTide.Engine.Politics
         // v1.12 补丁：全境被占 → 直接灭国（败方无聚落可留；不按分数档、不做附庸/灭国抽样）
         if (loserMembers.Count > 0 && occupiedByWinner.Count >= loserMembers.Count)
         {
+            SetWinner(war, winner, loser);
+            war.DeclaredFlag = MergeFlag(war.DeclaredFlag, "ANNEX");
             EndWar(world, war, year, WarState.EndedByPeace);
             AnnexPolity(world, winner, loser, year, "全境被占");
             GainLegitimacy(world, winner, 10.0, "WAR_VICTORY_ANNEX", "全境被占灭国", year);
@@ -3338,25 +3913,36 @@ namespace LinguaTide.Engine.Politics
         // ≥ 75 且控制败方首都（未全境被占）：胜方保留全部已占聚落、败方迁都、败方附庸化
         if (s >= 75.0 && capitalOccupied)
         {
-            bool cededTop = CedeAllOccupied(world, winner, loser, occupiedByWinner, year);
+            bool cededTop = CedeAllOccupied(world, winner, loser, occupiedByWinner, year, war.Id);
             if (!world.Settlements.Any(x => x.Status == SettlementStatus.Active && x.PolityId == loser.Id))
             {
+                SetWinner(war, winner, loser);
+                war.DeclaredFlag = MergeFlag(war.DeclaredFlag, "ANNEX");
                 EndWar(world, war, year, WarState.EndedByPeace);
                 AnnexPolity(world, winner, loser, year, "全境被占");
                 GainLegitimacy(world, winner, 10.0, "WAR_VICTORY_ANNEX", "全境被占灭国", year);
                 return true;
             }
             if (cededTop) MarkDefeat(loser, year);
+            SetWinner(war, winner, loser);
+            if (cededTop) war.DeclaredFlag = MergeFlag(war.DeclaredFlag, "CEDE");
+            war.DeclaredFlag = MergeFlag(war.DeclaredFlag, "VASSAL");
             Vassalize(world, war, year, winner, loser);
             GainLegitimacy(world, winner, 10.0, "WAR_VICTORY_VASSALIZE", "附庸化", year);
             return true;
         }
         // 30–74：按实际占领割让全部被占聚落；55–74 另加 1 项语言/文化条款
-        bool ceded = CedeAllOccupied(world, winner, loser, occupiedByWinner, year);
+        int warIdForCede = war.Id;
+        bool ceded = CedeAllOccupied(world, winner, loser, occupiedByWinner, year, warIdForCede);
+        if (ceded)
+        {
+            SetWinner(war, winner, loser);
+            war.DeclaredFlag = MergeFlag(war.DeclaredFlag, "CEDE");
+        }
         bool clauseSigned = false;
         if (s >= 55.0)
         {
-            clauseSigned = TrySignClause(world, winner, loser, year);
+            clauseSigned = TrySignClause(world, winner, loser, year, warIdForCede);
         }
         if (ceded) MarkDefeat(loser, year);
         else if (clauseSigned) loser.LastDefeatYear = year;
@@ -3372,7 +3958,7 @@ namespace LinguaTide.Engine.Politics
     /// v1.12 补丁：和约占即割——胜方阵营实际占领的败方聚落全部割给胜方。
     /// 若割让后败方剩余聚落不连通（被占领地切断），非主连通块一并归胜方，保证败方保留一个连通块。
     /// </summary>
-    private bool CedeAllOccupied(WorldState world, Polity winner, Polity loser, List<Settlement> occupiedByWinner, int year)
+    private bool CedeAllOccupied(WorldState world, Polity winner, Polity loser, List<Settlement> occupiedByWinner, int year, int warId = 0)
     {
         if (occupiedByWinner == null || occupiedByWinner.Count == 0) return false;
         var cededIds = new HashSet<int>(occupiedByWinner.Select(x => x.Id));
@@ -3395,11 +3981,21 @@ namespace LinguaTide.Engine.Politics
                 }
             }
         }
+        // v1.12：和约割地生成的 SETTLEMENT_CEDED 记 SettlementId/PayloadJson（"战争#ID"），档案层汇总时按战争那一条处理、不再单列。
+        string payload = warId > 0 ? "战争#" + warId : null;
         foreach (int id in cededIds.OrderBy(x => x))
         {
             Settlement st = world.Settlements.FirstOrDefault(x => x.Id == id
                 && x.Status == SettlementStatus.Active && x.PolityId == loser.Id);
-            if (st != null) CedeSettlement(world, st, winner, year);
+            if (st == null) continue;
+            int before = world.Events.Count;
+            CedeSettlement(world, st, winner, year);
+            for (int k = before; k < world.Events.Count; k++)
+            {
+                WorldEvent ev = world.Events[k];
+                if (ev.EventType == "SETTLEMENT_CEDED" && !ev.SettlementId.HasValue) ev.SettlementId = st.Id;
+                if (ev.EventType == "SETTLEMENT_CEDED" && string.IsNullOrEmpty(ev.PayloadJson)) ev.PayloadJson = payload;
+            }
         }
         return cededIds.Count > 0;
     }
@@ -3454,7 +4050,8 @@ namespace LinguaTide.Engine.Politics
     private bool WhitePeaceWithClause(WorldState world, War war, int year, Polity winner, Polity loser)
     {
         ApplyWhitePeaceExhaustion(winner, loser);
-        TrySignClause(world, winner, loser, year);
+        war.DeclaredFlag = MergeFlag(war.DeclaredFlag, "RETURN");
+        TrySignClause(world, winner, loser, year, war.Id);
         EndWar(world, war, year, WarState.EndedByPeace);
         return true;
     }
@@ -3566,7 +4163,7 @@ namespace LinguaTide.Engine.Politics
         return list;
     }
 
-    private bool TrySignClause(WorldState world, Polity winner, Polity loser, int year)
+    private bool TrySignClause(WorldState world, Polity winner, Polity loser, int year, int warId = 0)
     {
         List<ClauseOption> list = BuildClauseOptions(world, winner, loser, year);
         if (list.Count == 0)
@@ -3601,11 +4198,18 @@ namespace LinguaTide.Engine.Politics
         {
             return false;
         }
-        SignPeaceTerms(world, winner, loser, year, new List<PeaceClause> { clauseOption.Clause });
+        SignPeaceTerms(world, winner, loser, year, new List<PeaceClause> { clauseOption.Clause }, warId);
         return true;
     }
 
-    public Treaty SignPeaceTerms(WorldState world, Polity winner, Polity loser, int year, List<PeaceClause> clauses)
+    /// <summary>和约附加条款签约事件：warId &gt; 0 时在 Description 前记"战争#ID"，供档案层归并到对应战争。</summary>
+    public static string PeaceTermsDescription(int warId, List<PeaceClause> clauses, int endYear)
+    {
+        string list = string.Join(",", clauses.Select(c => c.Kind));
+        return (warId > 0 ? "战争#" + warId + "|" : "") + list + "；持续至第 " + endYear + " 年";
+    }
+
+    public Treaty SignPeaceTerms(WorldState world, Polity winner, Polity loser, int year, List<PeaceClause> clauses, int warId = 0)
     {
         int num = year + _conf.PeaceClauseYears;
         PeaceTerms terms = new PeaceTerms
@@ -3665,7 +4269,7 @@ namespace LinguaTide.Engine.Politics
             Year = year,
             EventType = "PEACE_TERMS_SIGNED",
             Title = loser.Name + " 与 " + winner.Name + " 的和约附加条款生效",
-            Description = string.Join(",", clauses.Select((PeaceClause c) => c.Kind)) + "；持续至第 " + num + " 年",
+            Description = PeaceTermsDescription(warId, clauses, num),
             PolityId = loser.Id,
             PayloadJson = text
         });
@@ -3713,6 +4317,9 @@ namespace LinguaTide.Engine.Politics
                 ApplyClauseBreach(world, item, terms, polity, polity2, year, text);
             }
         }
+        // v1.12 修订：条款到期/生效后统一收回首都自治（原都/临时首都 = 0，被占 = 1；其余按条款/缓冲）。
+        foreach (Polity autPol in world.Polities.Where(p => p.Status == PolityStatus.Active).OrderBy(p => p.Id).ToList())
+            ApplyCapitalAutonomy(world, autPol);
     }
 
     private string FindClauseBreach(WorldState world, PeaceTerms terms, Polity winner, Polity loser, int year)
@@ -3836,6 +4443,8 @@ namespace LinguaTide.Engine.Politics
     {
         if (loser.OverlordPolityId == winner.Id)
         {
+            SetWinner(war, winner, loser);
+            war.DeclaredFlag = MergeFlag(war.DeclaredFlag, "ANNEX");
             EndWar(world, war, year, WarState.EndedByPeace);
             AnnexVassal(world, winner, loser, year);
             return;
@@ -3895,7 +4504,25 @@ namespace LinguaTide.Engine.Politics
             Description = "战争分数 " + war.WarScore.ToString("F0"),
             PolityId = winner.Id
         });
+        SetWinner(war, winner, loser);
+        war.DeclaredFlag = MergeFlag(war.DeclaredFlag, "VASSAL");
         EndWar(world, war, year, WarState.EndedByPeace);
+    }
+
+    /// <summary>合并战争结算标记（VASSAL/RETURN/CEDE/ANNEX…），与执行顺序无关。</summary>
+    private static string MergeFlag(string current, string flag)
+    {
+        if (string.IsNullOrEmpty(flag)) return current;
+        if (string.IsNullOrEmpty(current)) return flag;
+        return current.IndexOf(flag, StringComparison.Ordinal) >= 0 ? current : current + "," + flag;
+    }
+
+    /// <summary>和约结算前记录本场战争的胜方/败方（只写被占或灭国的档），供 WAR_ENDED 汇总结果。</summary>
+    private void SetWinner(War war, Polity winner, Polity loser)
+    {
+        if (war == null || winner == null || loser == null) return;
+        war.DeclaredWinnerId = winner.Id;
+        war.DeclaredLoserId = loser.Id;
     }
 
     private void AnnexPolity(WorldState world, Polity winner, Polity loser, int year, string reason)
@@ -3994,7 +4621,9 @@ namespace LinguaTide.Engine.Politics
             {
                 UpdateTemporaryCapital(world, loser, year);
             }
+            ApplyCapitalAutonomy(world, loser);
         }
+        ApplyCapitalAutonomy(world, winner);
     }
 
     private void CollapsePolity(WorldState world, Polity polity, int year, string reason)
@@ -4116,6 +4745,12 @@ namespace LinguaTide.Engine.Politics
             Description = "聚落被吞并或成立继承政权；语言行政、委托、采经典、条约与战争终止",
             PolityId = polity.Id
         });
+        // 灭亡政权不再拥有首都：仅把其名下残余聚落恢复为普通 1 级（被占领方吞并的聚落由占领者按口径处理）。
+        foreach (Settlement st in world.Settlements.Where(x => x.PolityId == polity.Id && x.Status == SettlementStatus.Active && x.AutonomyLevel == 0))
+            st.AutonomyLevel = 1;
+        // 被吞并/灭亡后，其他仍存活政权若有聚落被占领或首都变更，统一按其首都规则收回自治 0 级。
+        foreach (Polity autPol in world.Polities.Where(p => p.Status == PolityStatus.Active).OrderBy(p => p.Id).ToList())
+            ApplyCapitalAutonomy(world, autPol);
     }
 
         private void EndWar(WorldState world, War war, int year, WarState state)
@@ -4150,7 +4785,12 @@ namespace LinguaTide.Engine.Politics
                 foreach (int participantPolityId in participantIds)
                 {
                     Polity participantPolity = world.Polities.FirstOrDefault(x => x.Id == participantPolityId && x.Status == PolityStatus.Active);
-                    if (participantPolity != null) UpdateTemporaryCapital(world, participantPolity, year);
+                    if (participantPolity != null)
+                    {
+                        UpdateTemporaryCapital(world, participantPolity, year);
+                        // v1.12 修订：归还占领后，原都/临时首都恢复自治 0 级。
+                        ApplyCapitalAutonomy(world, participantPolity);
+                    }
                 }
                 world.Truces.Add(new Truce
                 {
@@ -4161,6 +4801,39 @@ namespace LinguaTide.Engine.Politics
                     EndYear = year + _conf.TruceYears
                 });
             }
+            // v1.12：战争结束事件记录本场战争的结算方式、结果与领土变化（战后由 ArchiveService 汇总进「重大事件」）。
+            // PayloadJson = 结算方式|胜方国名|败方国名|结算标记|领土变化摘要；白和/僵持无胜方时留空。
+            string warFlags = war.DeclaredFlag ?? "";
+            string warWinner = "", warLoser = "";
+            if (war.DeclaredWinnerId.HasValue)
+            {
+                Polity w = world.Polities.FirstOrDefault(p => p.Id == war.DeclaredWinnerId.Value);
+                Polity l = world.Polities.FirstOrDefault(p => p.Id == war.DeclaredLoserId.GetValueOrDefault());
+                warWinner = w != null ? w.Name : "";
+                warLoser = l != null ? l.Name : "";
+            }
+            string outcomeKind, warChanges = "";
+            if (warFlags.IndexOf("ANNEX", StringComparison.Ordinal) >= 0)
+            {
+                outcomeKind = "灭国";
+                warChanges = warLoser + "被灭国";
+            }
+            else if (warFlags.IndexOf("VASSAL", StringComparison.Ordinal) >= 0)
+            {
+                outcomeKind = "附庸化";
+                warChanges = warLoser + "成为附庸";
+            }
+            else if (warFlags.IndexOf("INDEPENDENCE", StringComparison.Ordinal) >= 0)
+            {
+                outcomeKind = "独立战争";
+                warChanges = warWinner + "独立";
+            }
+            else
+            {
+                outcomeKind = war.DeclaredWinnerId == war.AttackerLeaderId ? "进攻方胜"
+                    : war.DeclaredWinnerId == war.DefenderLeaderId ? "防守方胜"
+                    : warFlags.IndexOf("RETURN", StringComparison.Ordinal) >= 0 ? "白和" : "停战";
+            }
             world.Events.Add(new WorldEvent
             {
                 Id = world.NextEventId++,
@@ -4168,7 +4841,8 @@ namespace LinguaTide.Engine.Politics
                 EventType = "WAR_ENDED",
                 Title = "战争 #" + war.Id + " 结束: " + state,
                 Description = "战争分数 " + war.WarScore.ToString("F0"),
-                PolityId = war.AttackerLeaderId
+                PolityId = war.AttackerLeaderId,
+                PayloadJson = outcomeKind + "|" + warWinner + "|" + warLoser + "|" + warFlags + "|" + warChanges
             });
         }
 
@@ -4180,7 +4854,7 @@ namespace LinguaTide.Engine.Politics
                 if (polity != null)
                 {
                     int add = _conf.WarExhaustionPerYear;
-                    if (polity.ActivePolicy == PolicyRearm) add = Math.Max(0, add - 1);
+                    if (polity.ActivePolicy == PolicyRearm) add = Math.Max(0, add - _conf.PolicyRearmExhaustionCut);
                     polity.WarExhaustion = Math.Min(100, polity.WarExhaustion + add);
                 }
             }

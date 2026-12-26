@@ -1049,10 +1049,12 @@ namespace LinguaTide.Batch
                 }
                 foreach (var pe in world.Events.Where(e => e.EventType == "POLICY_ENACTED"))
                 {
-                    if (pe.Description == "RITUAL") policyRitual++;
-                    else if (pe.Description == "RELIEF") policyRelief++;
-                    else if (pe.Description == "REARM") policyRearm++;
-                    else if (pe.Description == "REFORM") policyReform++;
+                    // v1.13：Description 改为“CODE：说明”，用前缀匹配代码
+                    string pcode = pe.Description ?? "";
+                    if (pcode.StartsWith("RITUAL", StringComparison.Ordinal)) policyRitual++;
+                    else if (pcode.StartsWith("RELIEF", StringComparison.Ordinal)) policyRelief++;
+                    else if (pcode.StartsWith("REARM", StringComparison.Ordinal)) policyRearm++;
+                    else if (pcode.StartsWith("REFORM", StringComparison.Ordinal)) policyReform++;
                 }
                 foreach (var ge in world.Events.Where(e => e.EventType == "LEGITIMACY_GAIN"))
                 {

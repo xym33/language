@@ -117,6 +117,13 @@ namespace LinguaTide.Engine.Time
             {
                 if (world.PoliticsEnabled) _population.RunYear(world, world.Year);
             });
+            // 12. v1.13：学派待处理事件生成（查封到期/受任邀请/竞争挑战/信众请愿）；每年刷新 1 个学派行动点。
+            RunStep(trace, world, 12, "SCHOOL_PENDING", true, () =>
+            {
+                world.ActionPoints = 2;
+                var pending = new SchoolPendingDecisionService(_config, new SchoolService(_config), null, _politics);
+                pending.Generate(world, world.Year);
+            });
             _archive.CaptureIfDue(world);
 
             return trace;

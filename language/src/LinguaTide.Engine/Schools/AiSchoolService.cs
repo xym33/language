@@ -17,8 +17,8 @@ namespace LinguaTide.Engine.Schools
     }
 
     /// <summary>
-    /// P5：检查年 AI 学派自发涌现、压力场主张选择、5 年主窗口与统一决策日志。
-    /// 政权扶植/战争等外部来源在 P6/P7 接入；这里保持可复现的无玩家 B0 学派子集。
+    /// AI 学派年度行为：学派关系/受任/抗压响应、灭亡重生、每年主窗口（候选=建舍/扩张/讲坛/六行动/论辩/游说）。
+    /// v1.13：周期自发涌现与被动改宗已去除（开局即 4 个在册；灭亡 40 年后重生）。
     /// </summary>
     public sealed class AiSchoolService
     {
@@ -28,6 +28,8 @@ namespace LinguaTide.Engine.Schools
         private readonly SchoolReactionService _reactions;
         private readonly DecisionEngine _decisions;
         private readonly AiSchoolConf _conf;
+        private readonly SchoolPendingDecisionService _pending;
+        private readonly SchoolActService _acts;
 
         public AiSchoolService(GameConfig config, SchoolService schools, SchoolActionService actions,
             SchoolReactionService reactions, DecisionEngine decisions)
@@ -38,6 +40,8 @@ namespace LinguaTide.Engine.Schools
             _reactions = reactions ?? throw new ArgumentNullException(nameof(reactions));
             _decisions = decisions ?? throw new ArgumentNullException(nameof(decisions));
             _conf = config.Balance.AiSchool;
+            _pending = new SchoolPendingDecisionService(config, schools, reactions);
+            _acts = new SchoolActService(config, schools, actions);
         }
 
         public void Process(WorldState world, int year)
@@ -46,12 +50,11 @@ namespace LinguaTide.Engine.Schools
             if (year % 10 == 0)
             {
                 UpdateRelations(world, year);
-                ProcessDoctrineChanges(world, year);
             }
             ProcessAppointments(world, year);
             ProcessPressure(world, year);
-            if (_conf.CheckYears.Contains(year))
-                RunGenerationCheck(world, year);
+            // v1.13：周期生成已移除（开局已给满 4 个），改为“灭亡 40 年后自动重生一个”。
+            _schools.TryRebirthHistoricalSchool(world, year);
             if (year % Math.Max(1, _conf.MainWindowInterval) == 0)
                 RunMainWindows(world, year);
         }
@@ -76,7 +79,7 @@ namespace LinguaTide.Engine.Schools
                     double overlap = world.Settlements.Sum(s =>
                         Math.Min(_schools.Support(world, a.Id, s.Id), _schools.Support(world, b.Id, s.Id)));
                     bool recentConflict = world.Events.Any(e => e.Year > year - 10
-                        && (e.EventType == "SCHISM" || e.EventType == "CHANGE_DOCTRINE")
+                        && e.EventType == "SCHISM"
                         && ((e.Title ?? "").Contains(a.Name) || (e.Title ?? "").Contains(b.Name)));
                     double delta = 0;
                     if (!commonCompetition) delta += 6;
@@ -91,51 +94,6 @@ namespace LinguaTide.Engine.Schools
                     relation.State = tacit ? "TACIT" : "NONE";
                     relation.LastUpdatedYear = year;
                 }
-        }
-
-        /// <summary>AI 被动改宗：名望≥40、20 年冷却、当前主张压力最低且与最高差≥0.25。</summary>
-        private void ProcessDoctrineChanges(WorldState world, int year)
-        {
-            AiPressure pressure = ComputePressure(world);
-            var values = new Dictionary<DoctrineCode, double>
-            {
-                { DoctrineCode.TongWen, pressure.TongWen },
-                { DoctrineCode.BaoYu, pressure.BaoYu },
-                { DoctrineCode.TongYi, pressure.TongYi }
-            };
-            foreach (var school in world.Schools.Where(s => s.Status == SchoolStatus.Active
-                && !s.IsPlayer).OrderBy(s => s.Id).ToList())
-            {
-                if (school.Standing < 40.0) continue;
-                if (school.LastDoctrineChangeYear.HasValue
-                    && year - school.LastDoctrineChangeYear.Value < 20) continue;
-                if (world.Schools.Count(s => s.Status == SchoolStatus.Active) >= _schools.Conf.MaxSchools) continue;
-                double current = values[school.Doctrine];
-                DoctrineCode highest = values.OrderByDescending(v => v.Value).ThenBy(v => v.Key).First().Key;
-                double max = values[highest];
-                if (highest == school.Doctrine || max - current < 0.25) continue;
-                if (values.Any(v => v.Value < current - 1e-12)) continue;
-                DecisionCandidate candidate = new DecisionCandidate
-                {
-                    CandidateKey = "CHANGE|" + highest,
-                    ActionCode = "CHANGE_DOCTRINE",
-                    TargetId = (int)highest,
-                    Score = max - current,
-                    Class = DecisionClass.High,
-                    Legal = true
-                };
-                DecisionOutcome outcome = _decisions.Decide(world, new DecisionRequest
-                {
-                    StageCode = "SCHOOL_REACT",
-                    DecisionCode = "CHANGE",
-                    Year = year,
-                    ActorId = school.Id,
-                    Threshold = 0.05,
-                    Candidates = new List<DecisionCandidate> { candidate }
-                });
-                if (outcome.Chosen != null)
-                    _reactions.ChangeDoctrine(world, school, highest);
-            }
         }
 
         private void ProcessAppointments(WorldState world, int year)
@@ -319,89 +277,7 @@ namespace LinguaTide.Engine.Schools
             return divisor <= 0 ? 0 : Math.Min(1.0, count / divisor);
         }
 
-        // ---------- 生成 ----------
-
-        private void RunGenerationCheck(WorldState world, int year)
-        {
-            int active = world.Schools.Count(s => s.Status == SchoolStatus.Active);
-            if (active >= _schools.Conf.MaxSchools) return;
-            School player = _schools.GetPlayerSchool(world);
-            bool mustGenerate;
-            if (year == 30)
-            {
-                mustGenerate = player != null && _schools.HouseCount(world, player.Id) >= 2;
-            }
-            else
-            {
-                mustGenerate = active < 2;
-            }
-            if (year == 30 && !mustGenerate) return;
-
-            bool forceContrarian = year == 60 && player != null
-                && !world.Schools.Any(s => s.Status == SchoolStatus.Active
-                    && s.Doctrine != player.Doctrine);
-            if (!mustGenerate && !forceContrarian && active >= _schools.Conf.MaxSchools) return;
-
-            AiPressure pressure = ComputePressure(world);
-            DoctrineCode doctrine = ChooseDoctrine(world, pressure, forceContrarian, player);
-            int settlementId = ChooseSpontaneousSettlement(world, doctrine, forceContrarian, player, year);
-            if (settlementId == 0) return;
-            School created = _schools.CreateAiSchool(world, doctrine, settlementId);
-            if (created == null) return;
-            _schools.AddEvent(world, year, "AI_SCHOOL_FOUNDED",
-                created.Name + " 自发涌现（主张 " + doctrine + "，压力场）", created.Id, settlementId);
-        }
-
-        private DoctrineCode ChooseDoctrine(WorldState world, AiPressure pressure,
-            bool forceContrarian, School player)
-        {
-            var values = new List<KeyValuePair<DoctrineCode, double>>
-            {
-                new KeyValuePair<DoctrineCode, double>(DoctrineCode.TongWen, pressure.TongWen),
-                new KeyValuePair<DoctrineCode, double>(DoctrineCode.BaoYu, pressure.BaoYu),
-                new KeyValuePair<DoctrineCode, double>(DoctrineCode.TongYi, pressure.TongYi)
-            };
-            if (forceContrarian && player != null)
-                return values.Where(v => v.Key != player.Doctrine)
-                    .OrderByDescending(v => v.Value).ThenBy(v => v.Key).First().Key;
-            var missing = values.Where(v => !world.Schools.Any(s => s.Status == SchoolStatus.Active
-                && s.Doctrine == v.Key)).ToList();
-            var pool = missing.Count > 0 ? missing : values;
-            return pool.OrderByDescending(v => v.Value).ThenBy(v => v.Key).First().Key;
-        }
-
-        private int ChooseSpontaneousSettlement(WorldState world, DoctrineCode doctrine,
-            bool contrarian, School player, int year)
-        {
-            var candidates = new List<Settlement>();
-            foreach (var settlement in world.Settlements.Where(s => s.Status == SettlementStatus.Active)
-                .OrderBy(s => s.Id))
-            {
-                if (settlement.Population < _conf.MinSettlementPopulation) continue;
-                if (!_schools.IsFavorable(world, doctrine, settlement.Id)) continue;
-                int lectureCount = world.Houses.Count(h => h.SettlementId == settlement.Id
-                    && h.Type == HouseType.Academy && h.State != HouseState.Destroyed
-                    && h.State != HouseState.Underground);
-                if (lectureCount >= _schools.Conf.LectureSlots) continue;
-                double localSupport = world.Schools.Where(s => s.Status == SchoolStatus.Active)
-                    .Sum(s => _schools.Support(world, s.Id, settlement.Id));
-                if (localSupport > _conf.MaxLocalSchoolSupport) continue;
-                candidates.Add(settlement);
-            }
-            if (candidates.Count == 0) return 0;
-            if (contrarian && player != null)
-            {
-                return candidates
-                    .OrderBy(s => _schools.Support(world, player.Id, s.Id))
-                    .ThenBy(s => HashRng.Uniform01(world.Seed, year, "AI_SETTLE", doctrine.ToString(), s.Id, 0))
-                    .First().Id;
-            }
-            return candidates.OrderByDescending(s => _schools.DoctrineAffinity(world, doctrine, s.Id))
-                .ThenBy(s => HashRng.Uniform01(world.Seed, year, "AI_SETTLE", doctrine.ToString(), s.Id, 0))
-                .First().Id;
-        }
-
-        // ---------- 5 年主窗口 ----------
+        // ---------- 主窗口（mainWindowInterval 年一次，默认每年） ----------
 
         private void RunMainWindows(WorldState world, int year)
         {
@@ -449,7 +325,11 @@ namespace LinguaTide.Engine.Schools
                 if (media < _schools.Conf.MediaSlots && allowed
                     && (polity == null || !_schools.IsSchoolSuppressed(world, school.Id, polity.Id)))
                 {
-                    double score = CandidateScore(world, school, start.Id, 0, 1.0) - 0.05;
+                    // v1.13 修复：建印坊/电台的得分不再乘“支持缺口”——起始聚落支持满 100 后 gap=0，
+                    // 旧算法会把建印坊候选打成 0，学派从此不建印坊、只能靠本地讲学影响语言（跨聚落传抄断掉）。
+                    double affinity0 = _schools.DoctrineAffinity(world, school.Doctrine, start.Id);
+                    double adapt0 = Clamp((affinity0 - 0.7) / 0.6, 0, 1);
+                    double score = Clamp(0.35 + 0.35 * adapt0, 0.06, 0.90);
                     if (score >= 0.05)
                         result.Add(new DecisionCandidate
                         {
@@ -459,6 +339,68 @@ namespace LinguaTide.Engine.Schools
                             Score = score,
                             Class = DecisionClass.Open
                         });
+                }
+            }
+
+            // v1.13 修复（AI 扩张）：学派不能永远困在起始聚落。
+            // ① 在别的聚落建正式书院（条件与玩家 BuildHouse 一致：人口、讲舍位、未镇压、支持≥20 或许可/受任/自治/封锁）；
+            // ② 在“与已有院舍相邻、尚无本派院舍”的聚落设讲坛（2 年、名望 −4，不占讲舍位）——
+            //    讲坛建成后即可讲学（HasLecturePermission 对讲坛放行），把该聚落支持从 0 养到 20，再建正式书院。
+            // 每次只考虑“没有在建工程”时扩张，避免连年到处开工。
+            bool building = world.Houses.Any(h => h.SchoolId == school.Id && h.State == HouseState.Building);
+            if (!building && capacity > 0
+                && _schools.HouseCount(world, school.Id) < capacity * _schools.Conf.HouseSoftLimitFactor)
+            {
+                foreach (var site in world.Settlements.Where(x => x.Status == SettlementStatus.Active
+                    && x.Id != school.StartSettlementId
+                    && x.Population >= _schools.Conf.HousePopulationMin).OrderBy(x => x.Id))
+                {
+                    Polity polity = world.Polities.FirstOrDefault(p => p.Id == site.PolityId);
+                    if (polity != null && _schools.IsSchoolSuppressed(world, school.Id, polity.Id)) continue;
+                    // 讲坛不算“已有院舍”：有讲坛的聚落仍可升格为正式书院（BuildHouse 会拆掉讲坛）。
+                    bool hasOwnHouseHere = world.Houses.Any(h => h.SchoolId == school.Id && h.SettlementId == site.Id
+                        && h.State != HouseState.Destroyed && !h.IsPulpit);
+                    if (hasOwnHouseHere) continue;
+                    // ---- 正式书院 ----
+                    int lecture = world.Houses.Count(h => h.SettlementId == site.Id && h.Type == HouseType.Academy
+                        && h.State != HouseState.Destroyed && h.State != HouseState.Underground);
+                    bool allowed = _schools.Support(world, school.Id, site.Id) >= _schools.Conf.BuildMinSupport
+                        || (polity != null && (_schools.HasActivePermit(world, school.Id, polity.Id)
+                            || _schools.HasActiveDelegation(world, school.Id, polity.Id)))
+                        || site.AutonomyLevel >= 2 || site.IsBlockaded;
+                    if (lecture < _schools.Conf.LectureSlots && allowed)
+                    {
+                        // 已设讲坛的聚落：把讲坛升格为正式书院（建书院时会拆掉讲坛），给一点加分优先处理。
+                        bool ownPulpitHere = world.Houses.Any(h => h.SchoolId == school.Id
+                            && h.SettlementId == site.Id && h.IsPulpit && h.State != HouseState.Destroyed);
+                        double academyScore = Clamp(ExpansionScore(world, school, site.Id)
+                            + (ownPulpitHere ? 0.20 : 0.0), 0.0, 0.95);
+                        if (academyScore >= 0.06)
+                            result.Add(new DecisionCandidate
+                            {
+                                CandidateKey = "BUILD|Academy|" + site.Id,
+                                ActionCode = "BUILD_Academy",
+                                TargetId = site.Id,
+                                Score = academyScore,
+                                Class = DecisionClass.Open
+                            });
+                    }
+                    // ---- 讲坛（无本派院舍、与现有院舍相邻、未设过）----
+                    bool pulpitUsed = world.Cooldowns != null
+                        && world.Cooldowns.ContainsKey("DEV_PULPIT:" + site.Id);
+                    if (!pulpitUsed && school.Standing >= 4.0
+                        && AdjacentToOwnHouse(world, school.Id, site.Id))
+                    {
+                        double pulpitScore = Clamp(0.75 * ExpansionScore(world, school, site.Id) + 0.05, 0.06, 0.90);
+                        result.Add(new DecisionCandidate
+                        {
+                            CandidateKey = "DEVELOP|pulpit|" + site.Id,
+                            ActionCode = "DEVELOP_pulpit",
+                            TargetId = site.Id,
+                            Score = pulpitScore,
+                            Class = DecisionClass.Open
+                        });
+                    }
                 }
             }
 
@@ -476,25 +418,26 @@ namespace LinguaTide.Engine.Schools
                     int cost = _schools.ActionCapacityCost(world, school.Id, SchoolActionType.TongWenLecture);
                     if (used + cost > capacity || _actions.IsSuppressedAt(world, school, house.SettlementId))
                         continue;
-                    freeAcademies.Add(house);
+                    if (!house.IsPulpit) freeAcademies.Add(house);
                     if (_actions.HasLecturePermission(world, school, house.SettlementId))
                     {
                         AddActionCandidate(result, world, school, house, SchoolActionType.TongWenLecture, cost);
                         AddActionCandidate(result, world, school, house, SchoolActionType.ReverseLecture, cost);
                     }
-                    AddActionCandidate(result, world, school, house, SchoolActionType.Conserve, cost);
+                    if (!house.IsPulpit)
+                        AddActionCandidate(result, world, school, house, SchoolActionType.Conserve, cost);
                 }
                 else if (house.Type == HouseType.Printshop)
                 {
                     int cost = _schools.ActionCapacityCost(world, school.Id, SchoolActionType.Print);
                     if (used + cost <= capacity && !_actions.IsSuppressedAt(world, school, house.SettlementId))
-                        AddActionCandidate(result, world, school, house, SchoolActionType.Print, cost);
+                        AddMediaCandidate(result, world, school, house, SchoolActionType.Print, cost);
                 }
                 else if (house.Type == HouseType.Radio)
                 {
                     int cost = _schools.ActionCapacityCost(world, school.Id, SchoolActionType.Broadcast);
                     if (used + cost <= capacity && !_actions.IsSuppressedAt(world, school, house.SettlementId))
-                        AddActionCandidate(result, world, school, house, SchoolActionType.Broadcast, cost);
+                        AddMediaCandidate(result, world, school, house, SchoolActionType.Broadcast, cost);
                 }
             }
 
@@ -526,8 +469,10 @@ namespace LinguaTide.Engine.Schools
                 }
 
             // 立说：最高 1 个本地已有词形，只需 1 格容量与名望阈值。
+            // v1.13 修复：立说要扣 10 名望且之后 3 年不能再次升高；AI 只在名望扣完后仍高于门槛（门槛 + 10）时才立说，
+            // 否则会陷入“30 名望立说 → 20 名望 → 无法接受委托/立国家学派 → 被镇压”的死亡螺旋。
             CanonVersion canon = _schools.GetCurrentCanon(world, school.Id);
-            if (canon != null && school.Standing >= _schools.Conf.CanonMinStanding
+            if (canon != null && school.Standing >= _schools.Conf.CanonMinStanding + _schools.Conf.CanonRevisionStandingCost
                 && used + 1 <= capacity
                 && !world.CanonRevisions.Any(r => r.SchoolId == school.Id
                     && r.State == CanonRevisionState.Pending))
@@ -561,6 +506,9 @@ namespace LinguaTide.Engine.Schools
             }
 
             // 游说：有接触且冷却已满的政权。
+            // v1.13 修复：游说升级为“立国”动作（接纳度 +5、立国倾向 +0.08），因此只在“有可能被立为国家学派”时才游说：
+            // ① 不游说已镇压本派的政权（游说反而给镇压背书）；② 不游说接纳度已高（≥60）的政权；
+            // ③ 游说得先看“这次游说后能否过名望门槛（名望 ≥ 40，正字整理可减 5）”，名望不足时游说是白给，不进入候选。
             foreach (var polity in world.Polities.Where(p => p.Status == PolityStatus.Active)
                 .OrderBy(p => p.Id))
             {
@@ -569,6 +517,16 @@ namespace LinguaTide.Engine.Schools
                     && world.Settlements.Any(s => s.Id == h.SettlementId && s.PolityId == polity.Id))
                     || _reactions.SupportPopulationInPolity(world, school.Id, polity.Id) >= 50;
                 if (!contact) continue;
+                if (polity.SuppressedSchoolIds != null && polity.SuppressedSchoolIds.Contains(school.Id)) continue;
+                // v1.13：本派已是该政权的国家学派 → 不能再对该政权游说（与玩家侧规则一致）。
+                if (polity.AdoptedSchoolId.HasValue && polity.AdoptedSchoolId.Value == school.Id) continue;
+                double acceptance = _schools.PolityRelationValue(world, school.Id, polity.Id);
+                if (acceptance >= 60.0) continue;
+                double standingNeed = 40.0;
+                var rel = world.SchoolPolityRelations.FirstOrDefault(r => r.SchoolId == school.Id && r.PolityId == polity.Id);
+                if (rel != null && rel.StandingThresholdUntilYear >= year)
+                    standingNeed = Math.Max(0.0, standingNeed - rel.StandingThresholdBonus);
+                if (school.Standing < standingNeed) continue;
                 SchoolLobby lobby = world.SchoolLobbies.FirstOrDefault(l => l.SchoolId == school.Id
                     && l.PolityId == polity.Id);
                 if (lobby != null && lobby.LastAttemptYear.HasValue
@@ -582,6 +540,35 @@ namespace LinguaTide.Engine.Schools
                     Class = DecisionClass.Mid
                 });
             }
+
+            // v1.13 学派竞争（有逻辑的对抗）：对可挑战的对手发起挑战（同政权/相邻/有重叠）。
+            // 触发逻辑：对手名望高或重叠多 + 自身名望/支持足以一战；5 年一对一冷却。
+            // v1.13 修复：待办检查只约束“对玩家”的挑战；AI 对 AI 的挑战不需要玩家应对，当年直接结算。
+            bool playerChallengePending = world.PendingDecisions != null && world.PendingDecisions.Any(d =>
+                (d.Type == "RIVAL_CHALLENGE" || d.Type == "RIVAL_CHALLENGE_OUT") && d.RequiresYield);
+            foreach (var rival in world.Schools.Where(o => o.Id != school.Id && o.Status == SchoolStatus.Active)
+                .OrderBy(o => o.Id))
+            {
+                if (rival.IsPlayer && playerChallengePending) continue;
+                bool overlapOk;
+                int sId = _pending.FindChallengeSettlement(world, rival, school, out overlapOk);
+                if (sId == 0) continue;
+                long pair = (long)SchoolPendingDecisionService.PairKey(school.Id, rival.Id);
+                if (world.Cooldowns != null && world.Cooldowns.TryGetValue("DUEL_PAIR:" + pair, out int lastDuel)
+                    && year - lastDuel < 5) continue;
+                bool stronger = school.Standing >= rival.Standing - 5
+                    || _schools.Support(world, school.Id, sId) >= _schools.Support(world, rival.Id, sId) + 10;
+                if (!stronger) continue;
+                double score = 0.18 + 0.12 * Clamp((school.Standing - rival.Standing) / 100.0, -1, 1);
+                result.Add(new DecisionCandidate
+                {
+                    CandidateKey = "CHALLENGE|" + rival.Id,
+                    ActionCode = "CHALLENGE",
+                    TargetId = rival.Id,
+                    Score = score,
+                    Class = DecisionClass.Mid
+                });
+            }
             return result;
         }
 
@@ -590,6 +577,25 @@ namespace LinguaTide.Engine.Schools
         {
             double score = CandidateScore(world, school, house.SettlementId, cost, ActionPreference(school, type));
             if (score < 0.05) return;
+            result.Add(new DecisionCandidate
+            {
+                CandidateKey = "START|" + type + "|" + house.Id,
+                ActionCode = "START_" + type,
+                TargetId = house.Id,
+                Score = score,
+                Class = DecisionClass.Open
+            });
+        }
+
+        /// <summary>v1.13：传抄/播送的候选分不乘“所在聚落支持缺口”——它们的产出是跨聚落传播经典范本，
+        /// 所在聚落支持已满 100 时仍然有价值（旧算法 gap=0 会让印坊/电台建好后永不启动）。</summary>
+        private void AddMediaCandidate(List<DecisionCandidate> result, WorldState world, School school,
+            House house, SchoolActionType type, int cost)
+        {
+            double affinity = _schools.DoctrineAffinity(world, school.Doctrine, house.SettlementId);
+            double adapt = Clamp((affinity - 0.7) / 0.6, 0, 1);
+            double score = Clamp(adapt * ActionPreference(school, type) - 0.08 * cost - 0.02, 0, 1);
+            if (score < 0.05) score = 0.05;
             result.Add(new DecisionCandidate
             {
                 CandidateKey = "START|" + type + "|" + house.Id,
@@ -628,9 +634,68 @@ namespace LinguaTide.Engine.Schools
                 _actions.BuildHouse(world, school, HouseType.Printshop, chosen.TargetId);
                 return;
             }
+            if (chosen.ActionCode == "BUILD_Academy")
+            {
+                _actions.BuildHouse(world, school, HouseType.Academy, chosen.TargetId);
+                return;
+            }
+            if (chosen.ActionCode == "DEVELOP_pulpit")
+            {
+                _acts.Develop(school, world, "pulpit", chosen.TargetId);
+                return;
+            }
             if (chosen.ActionCode == "LOBBY")
             {
                 _reactions.Lobby(world, school, chosen.TargetId);
+                return;
+            }
+            if (chosen.ActionCode == "CHALLENGE")
+            {
+                // v1.13 修复：chosen.TargetId 才是挑战对象。
+                // 原实现硬编码“总是挑战玩家”——所以 AI 对 AI 的挑战候选一旦被选中，实际是去挑战玩家（或者玩家不在时直接无效果），
+                // 与候选语义不一致。现在：对玩家 → 写 BLOCKER 待办（玩家次年应对）；对 AI → 当年直接结算（石头剪刀布）。
+                int year = world.Year;
+                int rivalId = chosen.TargetId;
+                School rival = world.Schools.FirstOrDefault(s => s.Id == rivalId && s.Status == SchoolStatus.Active);
+                if (rival == null || rival.Id == school.Id) return;
+                bool overlapOk;
+                int sId = _pending.FindChallengeSettlement(world, rival, school, out overlapOk);
+                if (sId == 0) return;
+                long pairKey = SchoolPendingDecisionService.PairKey(school.Id, rival.Id);
+                if (world.Cooldowns == null) world.Cooldowns = new Dictionary<string, int>();
+                if (world.Cooldowns.TryGetValue("DUEL_PAIR:" + pairKey, out int lastDuel) && year - lastDuel < 5) return;
+                world.Cooldowns["DUEL_PAIR:" + pairKey] = year;
+                Settlement st = world.Settlements.FirstOrDefault(x => x.Id == sId);
+                if (rival.IsPlayer)
+                {
+                    world.Cooldowns["RIVAL_CHALLENGE:" + rival.Id] = year;
+                    world.PendingDecisions.Add(new PendingDecision
+                    {
+                        Id = world.NextDecisionId++,
+                        Kind = "BLOCKER",
+                        RequiresYield = true,
+                        Type = "RIVAL_CHALLENGE",
+                        TargetSchoolId = school.Id,
+                        SettlementId = sId,
+                        Year = year,
+                        Challenger = "RIVAL",
+                        Azimuth = PickFieldForAi(world, school, year, "out:" + school.Id),
+                        EffectiveYear = year + 1,
+                        Title = school.Name + " 在 " + (st != null ? st.Name : "本派聚落") + " 挑战 " + rival.Name,
+                        Description = "对手发起对经典正统的挑战。本年选择应对方式，次年对决定胜负（词形 ⊃ 经典 ⊃ 仪式 ⊃ 词形）。",
+                        Options = new List<PendingOption>
+                        {
+                            new PendingOption { Code = "Field:Lexicon", Label = "比词形", Hint = "以本派用词与对方争字面（词形 ⊃ 经典）" },
+                            new PendingOption { Code = "Field:Canon", Label = "比经典", Hint = "以本派范本经典争正统（经典 ⊃ 仪式）" },
+                            new PendingOption { Code = "Field:Rite", Label = "比仪式", Hint = "以本派讲学传帮制度争人心（仪式 ⊃ 词形）" }
+                        }
+                    });
+                    _schools.AddEvent(world, year, "RIVAL_CHALLENGE",
+                        school.Name + "（AI）在 " + (st != null ? st.Name : "聚落") + " 挑战 " + rival.Name,
+                        school.Id, sId);
+                    return;
+                }
+                ResolveAiVsAiDuel(world, school, rival, sId, year);
                 return;
             }
             if (chosen.ActionCode == "REVISE" && chosen.SecondaryId.HasValue)
@@ -652,6 +717,97 @@ namespace LinguaTide.Engine.Schools
                 if (Enum.TryParse(code, out type))
                     _actions.StartAction(world, school, type, chosen.TargetId, chosen.SecondaryId ?? 0);
             }
+        }
+
+        // ---------- v1.13 修复：AI 扩张与 AI 互斗 ----------
+
+        /// <summary>扩张选址分：适配越高、本派支持缺口越大、与已有支持聚落同国/相邻、人口越多 → 越值得去。</summary>
+        private double ExpansionScore(WorldState world, School school, int settlementId)
+        {
+            Settlement site = world.Settlements.FirstOrDefault(x => x.Id == settlementId);
+            if (site == null) return 0.0;
+            double affinity = _schools.DoctrineAffinity(world, school.Doctrine, settlementId);
+            double adapt = Clamp((affinity - 0.7) / 0.6, 0, 1);
+            double supportGap = Clamp((_schools.Conf.SupportMax - _schools.Support(world, school.Id, settlementId))
+                / _schools.Conf.SupportMax, 0, 1);
+            bool linked = world.SchoolSupports.Any(sup => sup.SchoolId == school.Id && sup.Value > 0
+                && world.Settlements.Any(x => x.Id == sup.SettlementId
+                    && (x.PolityId == site.PolityId || HasDirectRoute(world, x.Id, settlementId))));
+            double popFactor = Clamp(site.Population / 100.0, 0, 1);
+            return Clamp(0.40 * adapt + 0.25 * supportGap + 0.20 * (linked ? 1.0 : 0.0) + 0.15 * popFactor, 0.0, 0.95);
+        }
+
+        private static bool HasDirectRoute(WorldState world, int a, int b)
+        {
+            return world.Routes.Any(r => (r.FromSettlementId == a && r.ToSettlementId == b)
+                || (r.FromSettlementId == b && r.ToSettlementId == a));
+        }
+
+        /// <summary>该聚落是否与本派已有院舍的聚落有直接通路（讲坛/联络处只能设在相邻聚落）。</summary>
+        private static bool AdjacentToOwnHouse(WorldState world, int schoolId, int settlementId)
+        {
+            var own = new HashSet<int>(world.Houses
+                .Where(h => h.SchoolId == schoolId && h.State != HouseState.Destroyed)
+                .Select(h => h.SettlementId));
+            if (own.Count == 0 || own.Contains(settlementId)) return false;
+            foreach (var r in world.Routes)
+            {
+                if ((r.FromSettlementId == settlementId && own.Contains(r.ToSettlementId))
+                    || (r.ToSettlementId == settlementId && own.Contains(r.FromSettlementId))) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// v1.13：AI 对 AI 的论辩当年结算（与玩家侧 SettleDueDuels 的效果一致：胜 +4/−5 支持、名望 +1.5/−1.0；
+        /// 败 −4/+3、名望 −1.5/+1.0；平无变化）。三域相克：词形 ⊃ 经典 ⊃ 仪式 ⊃ 词形。
+        /// </summary>
+        private void ResolveAiVsAiDuel(WorldState world, School challenger, School rival, int settlementId, int year)
+        {
+            string myField = PickFieldForAi(world, challenger, year, "duel:" + challenger.Id + ":" + rival.Id);
+            string theirField = SchoolPendingDecisionService.PickRivalField(world, rival, year,
+                "duel:" + rival.Id + ":" + challenger.Id);
+            string result = SchoolPendingDecisionService.FieldBeats(myField, theirField);
+            Settlement st = world.Settlements.FirstOrDefault(x => x.Id == settlementId);
+            string stName = st != null ? st.Name : "该聚落";
+            string myFieldName = SchoolPendingDecisionService.FieldName(myField);
+            string theirFieldName = SchoolPendingDecisionService.FieldName(theirField);
+            double mine = _schools.Support(world, challenger.Id, settlementId);
+            double theirs = _schools.Support(world, rival.Id, settlementId);
+            if (result == "win")
+            {
+                _schools.AddOrSetSupport(world, rival.Id, settlementId, Math.Max(0.0, theirs - 5.0));
+                _schools.AddOrSetSupport(world, challenger.Id, settlementId, Math.Min(100.0, mine + 4.0));
+                _schools.ChangeStanding(world, challenger, +1.5);
+                _schools.ChangeStanding(world, rival, -1.0);
+                _schools.AddEvent(world, year, "DUEL_RESULT",
+                    challenger.Name + " 在" + myFieldName + "之争胜 " + rival.Name + "（" + theirFieldName + "，" + stName + "）",
+                    challenger.Id, settlementId);
+            }
+            else if (result == "lose")
+            {
+                _schools.AddOrSetSupport(world, challenger.Id, settlementId, Math.Max(0.0, mine - 4.0));
+                _schools.AddOrSetSupport(world, rival.Id, settlementId, Math.Min(100.0, theirs + 3.0));
+                _schools.ChangeStanding(world, challenger, -1.5);
+                _schools.ChangeStanding(world, rival, +1.0);
+                _schools.AddEvent(world, year, "DUEL_RESULT",
+                    challenger.Name + " 在" + myFieldName + "之争负于 " + rival.Name + "（" + theirFieldName + "，" + stName + "）",
+                    challenger.Id, settlementId);
+            }
+            else
+            {
+                _schools.AddEvent(world, year, "DUEL_RESULT",
+                    challenger.Name + " 与 " + rival.Name + " 在" + myFieldName + "之争不分胜负（" + stName + "）",
+                    challenger.Id, settlementId);
+            }
+        }
+
+        private static string PickFieldForAi(WorldState world, School school, int year, string tag)
+        {
+            double roll = HashRng.Uniform01(world.Seed, year, "SCHOOL_CHALLENGE_FIELD", tag, school.Id, 0);
+            if (roll < 0.34) return "Lexicon";
+            if (roll < 0.67) return "Canon";
+            return "Rite";
         }
 
         private static double Clamp(double value, double min, double max)

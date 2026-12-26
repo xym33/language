@@ -34,6 +34,8 @@ namespace LinguaTide.Engine.Model
         public int NextCommissionId { get; set; } = 1;
         public int NextAchievementId { get; set; } = 1;
         public int NextLanguageArchiveId { get; set; } = 1;
+        /// <summary>v1.13：专属行为产生的持续效果（按到期年份失效）。</summary>
+        public int NextExclusiveEffectId { get; set; } = 1;
         public int NextLobbyId { get; set; } = 1;
         public int NextAppointmentOfferId { get; set; } = 1;
         public int NextMartyrId { get; set; } = 1;
@@ -68,6 +70,15 @@ namespace LinguaTide.Engine.Model
         public List<LanguageArchive> LanguageArchives { get; set; } = new List<LanguageArchive>();
         public List<SchoolLobby> SchoolLobbies { get; set; } = new List<SchoolLobby>();
         public List<AppointmentOffer> AppointmentOffers { get; set; } = new List<AppointmentOffer>();
+        /// <summary>v1.13：待处理事件（未处理不可推进）。</summary>
+        public List<PendingDecision> PendingDecisions { get; set; } = new List<PendingDecision>();
+        /// <summary>v1.13：每年 1 个学派行动点；用完不可再下主动命令；未用可跳过。</summary>
+        public int ActionPoints { get; set; } = 2;
+        public int NextDecisionId { get; set; } = 1;
+        /// <summary>v1.13：待办事件冷却表（键 = "事件类型:主体"，值 = 上次触发年份）。</summary>
+        public Dictionary<string, int> Cooldowns { get; set; } = new Dictionary<string, int>();
+        /// <summary>v1.13：上一推进年末与玩家相关的变化记录（供前端“推进后告知”）。</summary>
+        public List<PlayerChangeNotice> LastChangeNotices { get; set; } = new List<PlayerChangeNotice>();
         public List<MartyrRecord> Martyrs { get; set; } = new List<MartyrRecord>();
         public List<AIDecisionLog> AIDecisionLogs { get; set; } = new List<AIDecisionLog>();
         public List<PolityRelation> PolityRelations { get; set; } = new List<PolityRelation>();
@@ -80,6 +91,8 @@ namespace LinguaTide.Engine.Model
         public WorldEnding Ending { get; set; }
         public List<PolityLanguageAction> PolityLanguageActions { get; set; } = new List<PolityLanguageAction>();
         public List<OrthographyLock> OrthographyLocks { get; set; } = new List<OrthographyLock>();
+        /// <summary>v1.13：专属行为产生的持续效果列表（逐年由引擎消费，到期自动移除）。</summary>
+        public List<ExclusiveEffect> ExclusiveEffects { get; set; } = new List<ExclusiveEffect>();
         public List<PolityIntel> PolityIntel { get; set; } = new List<PolityIntel>();
         public List<MigrationPending> PendingMigrations { get; set; } = new List<MigrationPending>();
 
@@ -123,6 +136,8 @@ namespace LinguaTide.Engine.Model
         public double AnnualLegitimacyCost { get; set; }
         public int ZeroAdoptionYears { get; set; }
         public int? LastAdoptionYear { get; set; }
+        /// <summary>v1.13：挂在这个语言行政上的学派（如官话推广 → 同文派），用于“范本一致率”加成。</summary>
+        public int? SchoolId { get; set; }
     }
 
     public sealed class OrthographyLock
@@ -152,6 +167,16 @@ namespace LinguaTide.Engine.Model
         public string LanguageIndex { get; set; }
         public List<string> MajorEvents { get; set; } = new List<string>();
         public string NextWatch { get; set; }
+    }
+
+    /// <summary>v1.13：时间推进后告知玩家的“上一年变化记录”（只记与玩家相关的变化，供前端提示）。</summary>
+    public sealed class PlayerChangeNotice
+    {
+        public int Id { get; set; }
+        public int Year { get; set; }
+        public string Kind { get; set; }
+        public string Title { get; set; }
+        public string Detail { get; set; }
     }
 
     public sealed class WorldEnding
@@ -202,8 +227,15 @@ namespace LinguaTide.Engine.Model
         public int LastLanguageAdminYear { get; set; } = -100;
         public int LastSchoolSupportYear { get; set; } = -100;
         public int? LastCoupYear { get; set; }
+        /// <summary>v1.13：国家学派（原“采经典”升格）——政权正式立为国家学府的学派；null=无。</summary>
         public int? AdoptedSchoolId { get; set; }
         public int? AdoptedCanonVersion { get; set; }
+        /// <summary>v1.13：国家学派设立年份（0=未设）。</summary>
+        public int StateSchoolSince { get; set; }
+        /// <summary>v1.13：国家学派上一次续期/评估年份。</summary>
+        public int StateSchoolReviewYear { get; set; } = -100;
+        /// <summary>v1.13：上次换派年份（换派后 20 年内不得再换）。</summary>
+        public int? LastStateSchoolSwitchYear { get; set; }
         public bool IsAtWar { get; set; }
         public List<int> SuppressedSchoolIds { get; set; } = new List<int>();
         public int? LastFoundSettlementYear { get; set; }
@@ -219,7 +251,13 @@ namespace LinguaTide.Engine.Model
         public string ActivePolicy { get; set; } = "";
         public int PolicyEndYear { get; set; } = -100;
         public int LastPolicyYear { get; set; } = -100;
+        /// <summary>v1.13：上一次施行/续任的国策代码（用于判断“换策”与切换冷却；空=从未施行）。</summary>
+        public string LastPolicyCode { get; set; } = "";
         public int PeaceYears { get; set; }
+        /// <summary>v1.13：政权对某派镇压的解除年份（缺省/0=未记）；到达后自动解除并写事件。</summary>
+        public Dictionary<int, int> SuppressionExpiryYear { get; set; } = new Dictionary<int, int>();
+        /// <summary>v1.13：政权最近一次“语言行政决定”的净收益摘要（供解释“为什么”，不参与计算）。</summary>
+        public string LastGovernanceReason { get; set; }
     }
 
     public sealed class Settlement

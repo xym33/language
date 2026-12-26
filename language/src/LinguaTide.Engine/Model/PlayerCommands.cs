@@ -31,7 +31,14 @@ namespace LinguaTide.Engine.Model
         public int TargetSchoolId { get; set; }
         public bool Accept { get; set; }
         public SuppressionResponse Response { get; set; }
-        public DoctrineCode NewDoctrine { get; set; }
+        /// <summary>v1.13：处理待办事件时选中的选项码（如 Comply / GoUnderground / Martyr / Exile / Accept / Decline）。</summary>
+        public string OptionCode { get; set; }
+        /// <summary>v1.13：待办事件 Id（ResolvePending 用）；0 表示第一条未处理。</summary>
+        public int DecisionId { get; set; }
+        /// <summary>v1.13：学派竞争（RivalChallenge）的对手学派。</summary>
+        public int RivalSchoolId { get; set; }
+        /// <summary>v1.13：一次性实施行为（发展/专属/争夺）的动作码，如 rally / tongwen_promote / seize_canon。</summary>
+        public string ActCode { get; set; }
         public List<CanonChangeRequest> CanonChanges { get; set; } = new List<CanonChangeRequest>();
     }
 

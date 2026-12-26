@@ -38,6 +38,10 @@ namespace LinguaTide.Engine.Model
         public string InitiativeSide { get; set; } = "Attacker";
         public int? LastBattleYear { get; set; }
         public string CasusBelli { get; set; }
+        /// <summary>v1.12：和约结算的实际胜方/败方（仅被占或灭国的档写入）、结算标记（VASSAL/ANNEX/RETURN/CEDE…），供 WAR_ENDED 汇总结果。</summary>
+        public int? DeclaredWinnerId { get; set; }
+        public int? DeclaredLoserId { get; set; }
+        public string DeclaredFlag { get; set; }
     }
 
     public sealed class WarParticipant

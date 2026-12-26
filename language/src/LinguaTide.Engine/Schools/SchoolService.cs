@@ -113,6 +113,137 @@ namespace LinguaTide.Engine.Schools
             return school;
         }
 
+        /// <summary>v1.13：开局补足到 4 个在册学派（含玩家）：即玩家 + 3 个 AI 学派
+        /// （计划 2 同文、1 保育、1 通译；玩家占据其中一个名额时按表顺延补足）。
+        /// 与玩家开局一致：初始支持 30、名望 30、经典 v1、1 所书院；各自落在不同聚落。</summary>
+        public List<School> CreateInitialAiSchools(WorldState world, int playerSettlementId)
+        {
+            var created = new List<School>();
+            if (world == null) return created;
+            int active = world.Schools.Count(s => s.Status == SchoolStatus.Active);
+            int room = Math.Max(0, _conf.MaxSchools - active);
+            if (room <= 0) return created;
+            // v1.13：开局 4 个在册学派（含玩家）= 2 同文 + 1 保育 + 1 通译。
+            // 玩家已占一个名额时，按“2 同文 + 1 保育 + 1 通译”扣掉玩家主张后补剩余（不是简单取表前 room 个，
+            // 否则玩家选保育会变成 2 同文 + 2 保育、没有通译）。
+            var plan = new List<DoctrineCode> { DoctrineCode.TongWen, DoctrineCode.TongWen, DoctrineCode.BaoYu, DoctrineCode.TongYi };
+            School playerSchool = GetPlayerSchool(world);
+            if (playerSchool != null)
+            {
+                int idx = plan.IndexOf(playerSchool.Doctrine);
+                if (idx >= 0) plan.RemoveAt(idx);
+            }
+            var used = new HashSet<int> { playerSettlementId };
+            int seq = 1;
+            foreach (var doctrine in plan)
+            {
+                if (created.Count >= room) break;
+                int sid = PickInitialAiSettlement(world, doctrine, used);
+                if (sid == 0) continue;
+                used.Add(sid);
+                School school = CreateAiSchool(world, doctrine, sid, MakeAiSchoolName(world, doctrine, seq++));
+                if (school == null) continue;
+                // 与玩家开局一致：支持 30、名望 30（覆盖 CreateAiSchool 的 40/30 默认值）。
+                school.Standing = _conf.InitialStanding;
+                AddOrSetSupport(world, school.Id, sid, _conf.InitialSupport);
+                created.Add(school);
+            }
+            // 若四个名额没排满（地图聚落受限），用剩余适配位置补齐到满（同主张可重复）。
+            while (created.Count < room)
+            {
+                int sid = PickInitialAiSettlement(world, DoctrineCode.TongWen, used);
+                if (sid == 0) break;
+                used.Add(sid);
+                School school = CreateAiSchool(world, DoctrineCode.TongWen, sid, MakeAiSchoolName(world, DoctrineCode.TongWen, seq++));
+                if (school == null) break;
+                school.Standing = _conf.InitialStanding;
+                AddOrSetSupport(world, school.Id, sid, _conf.InitialSupport);
+                created.Add(school);
+            }
+            return created;
+        }
+
+        private int PickInitialAiSettlement(WorldState world, DoctrineCode doctrine, HashSet<int> used)
+        {
+            var settled = world.Settlements.Where(s => s.Status == SettlementStatus.Active
+                && !used.Contains(s.Id)).OrderBy(s => s.Id).ToList();
+            // 优先：适配该主张、且该聚落没有任何在册学派支持（开局时学校自己的 30 会落在这里）。
+            foreach (var s in settled.OrderByDescending(s => DoctrineAffinity(world, doctrine, s.Id))
+                .ThenBy(s => s.Population))
+            {
+                if (world.Schools.Any(sch => sch.Status == SchoolStatus.Active && Support(world, sch.Id, s.Id) > 0.5)) continue;
+                return s.Id;
+            }
+            // 次选：只要不是同一个聚落就行
+            foreach (var s in settled.OrderByDescending(s => s.Population))
+                return s.Id;
+            return 0;
+        }
+
+        /// <summary>v1.13：AI 学派取名——文言雅称，按主张分类，避免与既有学派重名。</summary>
+        private static readonly Dictionary<DoctrineCode, string[]> AiSchoolNames = new Dictionary<DoctrineCode, string[]>
+        {
+            { DoctrineCode.TongWen, new[] { "崇正书院", "明伦精舍", "正名之派", "一统文脉", "官雅宗", "清雅之学", "同轨书院", "定音堂" } },
+            { DoctrineCode.BaoYu, new[] { "守拙书院", "存古学舍", "乡音之派", "保土文脉", "素朴宗", "守正之学", "方言书院", "故土堂" } },
+            { DoctrineCode.TongYi, new[] { "通译书院", "达意学舍", "译林之派", "融通文脉", "易言宗", "桥梁之学", "互译书院", "通好堂" } }
+        };
+
+        public string MakeAiSchoolName(WorldState world, DoctrineCode doctrine, int seq)
+        {
+            string[] pool;
+            if (!AiSchoolNames.TryGetValue(doctrine, out pool) || pool == null || pool.Length == 0)
+                pool = new[] { "无名书院" };
+            var used = new HashSet<string>(world.Schools.Select(s => s.Name ?? string.Empty));
+            for (int i = 0; i < pool.Length; i++)
+            {
+                string name = pool[(seq - 1 + i) % pool.Length];
+                if (!used.Contains(name)) return name;
+            }
+            return pool[(seq - 1) % pool.Length] + "二";
+        }
+
+        /// <summary>v1.13：某学派灭亡（Historical）后满 40 年 → 自动重生一个（同主张、同起点区域的新学派）。</summary>
+        public School TryRebirthHistoricalSchool(WorldState world, int year)
+        {
+            if (world == null) return null;
+            // 只处理 AI 学派；每个 Historical 学派只重生一次（用 RebirthYear 标记已处理）。
+            var dead = world.Schools.Where(s => s.Status == SchoolStatus.Historical && !s.IsPlayer
+                && s.RebirthHandledYear == 0
+                && s.HistoricalYear.HasValue && year - s.HistoricalYear.Value >= 40)
+                .OrderBy(s => s.Id).ToList();
+            if (dead.Count == 0) return null;
+            if (world.Schools.Count(s => s.Status == SchoolStatus.Active) >= _conf.MaxSchools)
+            {
+                // 在册已满：标记为已处理，避免后续年重复尝试
+                foreach (var d in dead) d.RebirthHandledYear = year;
+                return null;
+            }
+            School corpse = dead[0];
+            corpse.RebirthHandledYear = year;
+            int sid = 0;
+            foreach (var s in world.Settlements.Where(x => x.Status == SettlementStatus.Active)
+                .OrderByDescending(x => DoctrineAffinity(world, corpse.Doctrine, x.Id))
+                .ThenBy(x => x.Population).ThenBy(x => x.Id))
+            {
+                bool squatted = world.Schools.Any(sch => sch.Status == SchoolStatus.Active
+                    && Support(world, sch.Id, s.Id) >= 30.0);
+                if (squatted) continue;
+                if (world.Houses.Count(h => h.SettlementId == s.Id && h.Type == HouseType.Academy
+                    && h.State != HouseState.Destroyed) >= _conf.LectureSlots) continue;
+                sid = s.Id;
+                break;
+            }
+            if (sid == 0) return null;
+            string name = MakeAiSchoolName(world, corpse.Doctrine, (int)(world.NextSchoolId + 1));
+            School reborn = CreateAiSchool(world, corpse.Doctrine, sid, name);
+            if (reborn == null) return null;
+            reborn.Standing = _conf.InitialStanding;
+            AddOrSetSupport(world, reborn.Id, sid, _conf.InitialSupport);
+            AddEvent(world, year, "AI_SCHOOL_REBORN",
+                reborn.Name + " 重现于世（承 " + corpse.Name + " 之主张 " + corpse.Doctrine + "）", reborn.Id, sid);
+            return reborn;
+        }
+
         public School GetPlayerSchool(WorldState world)
         {
             if (world == null) throw new ArgumentNullException(nameof(world));
@@ -520,6 +651,42 @@ namespace LinguaTide.Engine.Schools
         }
 
         /// <summary>
+        /// v1.13：政权关系唯一写入口——调整某学派在某政权的“接纳度”（−100..+100）。
+        /// 所有 +/- 都从这里走，并写一条 world 事件（供前端与“上一年变化”展示来由）。
+        /// </summary>
+        public SchoolPolityRelation ChangePolityRelation(WorldState world, int schoolId, int polityId,
+            double delta, int year, string cause)
+        {
+            var relation = GetOrCreatePolityRelation(world, schoolId, polityId);
+            double before = relation.Value;
+            relation.Value = Clamp(before + delta, -100, 100);
+            if (Math.Abs(relation.Value - before) > 1e-9)
+            {
+                world.Events.Add(new WorldEvent
+                {
+                    Id = world.NextEventId++,
+                    Year = year,
+                    EventType = "POLITY_RELATION",
+                    Title = cause + "：对 " + (world.Schools.FirstOrDefault(x => x.Id == schoolId)?.Name ?? "学派")
+                        + " 接纳度 " + (delta > 0 ? "+" : "") + delta.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)
+                        + "（现 " + relation.Value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "）",
+                    Description = cause,
+                    PolityId = polityId,
+                    PayloadJson = "{\"schoolId\":" + schoolId + "}"
+                });
+            }
+            return relation;
+        }
+
+        /// <summary>v1.13：读某学派在某政权的接纳度（无记录返回 0）。</summary>
+        public double PolityRelationValue(WorldState world, int schoolId, int polityId)
+        {
+            var relation = world.SchoolPolityRelations.FirstOrDefault(r => r.SchoolId == schoolId
+                && r.PolityId == polityId);
+            return relation != null ? relation.Value : 0;
+        }
+
+        /// <summary>
         /// 学派边缘化：连续 20 年无未毁院舍转 Marginalized，再 20 年转 Historical。
         /// 玩家记录仍是同一条（IsPlayer 恒为 1 条），只改变在册与可操作性。
         /// </summary>
@@ -538,7 +705,11 @@ namespace LinguaTide.Engine.Schools
                 if (school.Status == SchoolStatus.Marginalized)
                 {
                     school.NoHouseYears++;
-                    if (school.NoHouseYears >= 40) school.Status = SchoolStatus.Historical;
+                    if (school.NoHouseYears >= 40)
+                    {
+                        school.Status = SchoolStatus.Historical;
+                        school.HistoricalYear = year;
+                    }
                     continue;
                 }
                 school.NoHouseYears++;

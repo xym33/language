@@ -107,9 +107,10 @@ namespace LinguaTide.Engine.Tests
                     Assert.NotEqual(c.Trait1, c.Trait2);
                     Assert.Contains(world.Settlements, s => s.CultureId == c.Id);
                 }
+                var capitalIds = new System.Collections.Generic.HashSet<int>(world.Polities.Select(p => p.CapitalSettlementId));
                 foreach (var st in world.Settlements)
                 {
-                    Assert.Equal(1, st.AutonomyLevel);
+                    Assert.Equal(capitalIds.Contains(st.Id) ? 0 : 1, st.AutonomyLevel);
                     Assert.Equal(0, st.AutonomyBufferUntilYear);
                     Assert.False(st.IsBlockaded);
                     Assert.Null(st.OccupiedByPolityId);
@@ -154,11 +155,16 @@ namespace LinguaTide.Engine.Tests
                 Assert.Equal(p.CapitalSettlementId, p.OfficialStandardSettlementId);
                 Assert.Equal(CulturalPolicy.Neutral, p.CulturalPolicy);
             }
-            var proto = cfg.Meanings.ToDictionary(m => m.Id, m => string.Concat(m.Tokens));
+            // v1.12：初始词库按三层互通度（政权内≈85、圈内≈60、跨文化≈40）生成，不再等于祖语词形
+            // （祖语只作为来源保留在 Meanings.ProtoTokens）；这里只检查来源/年份标记与词形合法性。
+            var protoTokens = cfg.Meanings.ToDictionary(m => m.Id, m => new HashSet<string>(m.Tokens));
             foreach (var l in world.Lexicon)
             {
-                Assert.Equal(proto[l.MeaningId], l.CurrentForm);
                 Assert.Equal("PROTO", l.UpdatedCause);
+                Assert.Equal(0, l.UpdatedYear);
+                Assert.False(string.IsNullOrEmpty(l.CurrentForm));
+                Assert.True(l.FormTokens.Contains("a") || l.FormTokens.Contains("e") || l.FormTokens.Contains("i")
+                    || l.FormTokens.Contains("o") || l.FormTokens.Contains("u"));
             }
         }
 

@@ -12,8 +12,11 @@ namespace LinguaTide.Engine.Model
         public double Standing { get; set; }
         public SchoolStatus Status { get; set; } = SchoolStatus.Active;
         public int FoundedYear { get; set; }
-        public int? LastDoctrineChangeYear { get; set; }
         public int NoHouseYears { get; set; }
+        /// <summary>v1.13：转 Historical 的年份（缺省=未发生）；用于“灭亡 40 年后自动重生”。</summary>
+        public int? HistoricalYear { get; set; }
+        /// <summary>v1.13：重生处理年（0=未处理；非 0 表示已重生或当时在册已满，不再重复尝试）。</summary>
+        public int RebirthHandledYear { get; set; }
         public List<int> CompliancePolityIds { get; set; } = new List<int>();
     }
 
@@ -37,6 +40,8 @@ namespace LinguaTide.Engine.Model
         public int? PendingSeizureYear { get; set; }
         public int? SeizedByPolityId { get; set; }
         public int? SeizedYear { get; set; }
+        /// <summary>v1.13：讲坛（便宜、不占讲舍位、只能讲学）；该聚落建舍后讲坛效果消失。</summary>
+        public bool IsPulpit { get; set; }
     }
 
     public sealed class SchoolAction
@@ -52,6 +57,49 @@ namespace LinguaTide.Engine.Model
         public int? NextWaveYear { get; set; }
         public int? WithdrawUntilYear { get; set; }
         public int? EndYear { get; set; }
+    }
+
+    /// <summary>
+    /// v1.13 学派待处理事件（确定性/随机事件求值）：必须由玩家（或可自动时由引擎）处理，未处理不允许推进。
+    /// </summary>
+    public sealed class PendingDecision
+    {
+        public int Id { get; set; }
+        /// <summary>BLOCKER：必须处理才能推进；NOTICE：可收起/忽略；SESSION：仅其余字段的兼容值。</summary>
+        public string Kind { get; set; } = "BLOCKER";
+        /// <summary>事件类型：SEIZURE / APPOINTMENT / RIVAL_CHALLENGE / SCHISM_PRESSURE / FAITHFUL_WAVE 等。</summary>
+        public string Type { get; set; }
+        public string Title { get; set; }
+        public string Description { get; set; }
+        public int Year { get; set; }
+        public bool RequiresYield { get; set; } = true;
+        public int PolityId { get; set; }
+        public int TargetSchoolId { get; set; }
+        public int SettlementId { get; set; }
+        public int HouseId { get; set; }
+        public int OfferId { get; set; }
+        /// <summary>v1.13：挑战事件发起方含义——"RIVAL"（对手发起）或 "PLAYER"（玩家发起）。</summary>
+        public string Challenger { get; set; }
+        /// <summary>v1.13：挑战对决域（内容竞争）：Lexicon（词形）/ Canon（经典正统）/ Rite（仪式传承）。</summary>
+        public string Field { get; set; }
+        /// <summary>v1.13：挑战事件另一方（对手/发起者）在本年已选定的对决域。</summary>
+        public string Azimuth { get; set; }
+        /// <summary>v1.13：玩家已选定的对决域（待明年生效）。</summary>
+        public string PlayerField { get; set; }
+        /// <summary>v1.13：事件生效年份（次年；玩家今年选、对手次年应对）。</summary>
+        public int EffectiveYear { get; set; }
+        /// <summary>v1.13：对决胜负需在次年由引擎结算，本字段标记已选待决。</summary>
+        public bool Decided { get; set; }
+        /// <summary>选项：Code / Label / Hint / Enabled。</summary>
+        public List<PendingOption> Options { get; set; } = new List<PendingOption>();
+    }
+
+    public sealed class PendingOption
+    {
+        public string Code { get; set; }
+        public string Label { get; set; }
+        public string Hint { get; set; }
+        public bool Enabled { get; set; } = true;
     }
 
     public sealed class SchoolCanon
@@ -116,7 +164,15 @@ namespace LinguaTide.Engine.Model
     {
         public int SchoolId { get; set; }
         public int PolityId { get; set; }
+        /// <summary>v1.13：政权对该派的“接纳度”（−100..+100）；>0 愿合作/采经典，&lt;0 警惕/镇压倾向。</summary>
         public double Value { get; set; }
+        /// <summary>v1.13：“国家学派倾向度”（0~0.5）：学派专属行为（官话推广/官方词典等）累积的“该政权愿立本派为国家学派”的倾向；
+        /// 既是旧“范本一致率加成”，也是评估是否立国教时的加分项。</summary>
+        public double CanonAffinityBonus { get; set; }
+        public int CanonAffinityUntilYear { get; set; }
+        /// <summary>v1.13：采经典名望门槛减免（正字整理），仅对该政权该派生效。</summary>
+        public double StandingThresholdBonus { get; set; }
+        public int StandingThresholdUntilYear { get; set; }
     }
 
     public sealed class LanguageCommission
@@ -142,6 +198,21 @@ namespace LinguaTide.Engine.Model
         public string Code { get; set; }
         public int Year { get; set; }
         public string Description { get; set; }
+    }
+
+    /// <summary>v1.13：专属行为效果（持续型）。按 Kind 区分作用对象；到期即失效。</summary>
+    public sealed class ExclusiveEffect
+    {
+        public int Id { get; set; }
+        public string Kind { get; set; }
+        public int SchoolId { get; set; }
+        /// <summary>作用对象：聚落/政权/通路（视 Kind 而定）。</summary>
+        public int TargetId { get; set; }
+        /// <summary>第二对象（如通路两端、通译配对）。</summary>
+        public int PartnerId { get; set; }
+        public double Value { get; set; }
+        public int StartYear { get; set; }
+        public int EndYear { get; set; }
     }
 
     public sealed class LanguageArchive

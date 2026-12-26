@@ -128,6 +128,7 @@
     "supportTranslateGain": 0.8,
     "supportNoHouse": -0.8,
     "supportIdleHouse": 0.3,
+    "supportIdleHouseCap": 80,
     "supportSuppressed": -3.0,
     "supportMartyrGain": 1.0,
     "supportMartyrCap": 40,
@@ -222,7 +223,7 @@
       150,
       240
     ],
-    "mainWindowInterval": 5,
+    "mainWindowInterval": 1,
     "officialConflictNormalization": 20,
     "revivalNormalization": 20
   },
@@ -274,6 +275,23 @@
     "capitalDefenseBonus": 0.1,
     "vassalStrengthRatio": 2.0,
     "peaceClauseYears": 20,
-    "clauseBreachRelationPenalty": 30
+    "clauseBreachRelationPenalty": 30,
+    "policyTermYears": 10,
+    "policySwitchCooldownYears": 2,
+    "policyMinLegitimacy": 20.0,
+    "policyRitualLoyalty": 0.4,
+    "policyRitualFirstGain": 4.0,
+    "policyReliefLoyalty": 0.4,
+    "policyReliefTension": 0.02,
+    "policyRearmLoyalty": -0.3,
+    "policyRearmTension": 0.04,
+    "policyRearmMilitaryMul": 1.15,
+    "policyRearmExhaustionCut": 1,
+    "policyRearmLegitimacy": -0.2,
+    "policyReformLoyalty": -0.15,
+    "policyReformTension": 0.01,
+    "policyReformLegitimacy": 0.5,
+    "policyReformAdminRatio": 0.5,
+    "policyOfficialSchoolRatio": 0.7
   }
 }
