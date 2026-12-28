@@ -126,10 +126,7 @@ namespace LinguaTide.Engine.Schools
                 && s.Status == SettlementStatus.Active))
             {
                 if (settlement.Population < _schools.Conf.HousePopulationMin) continue;
-                int lecture = world.Houses.Count(h => h.SettlementId == settlement.Id
-                    && h.Type == HouseType.Academy && h.State != HouseState.Destroyed
-                    && h.State != HouseState.Underground);
-                if (lecture < _schools.Conf.LectureSlots) return true;
+                if (_schools.LectureSlotCount(world, settlement.Id) < _schools.Conf.LectureSlots) return true;
             }
             return false;
         }
@@ -305,40 +302,39 @@ namespace LinguaTide.Engine.Schools
             int capacity = _schools.Capacity(world, school);
             int used = _schools.UsedCapacity(world, school.Id);
 
-            // 建舍：当前只在起始聚落补一座印坊，作为无政治条件下传播行动的载体。
-            Settlement start = world.Settlements.FirstOrDefault(s => s.Id == school.StartSettlementId);
-            if (start != null && _schools.HouseCount(world, school.Id) < capacity * _schools.Conf.HouseSoftLimitFactor
-                && !world.Houses.Any(h => h.SchoolId == school.Id && h.SettlementId == start.Id
-                    && (h.Type == HouseType.Printshop || h.Type == HouseType.Radio)
-                    && h.State != HouseState.Destroyed)
-                && start.Population >= _schools.Conf.HousePopulationMin)
+            // v1.13 渐进院舍：不再直接建印坊/电台，改为扩建已有院舍（书院→印坊→电台）。
+            // 时代门槛：印坊 ≥150（印刷时代）、电台 ≥240（广播时代）；条件同玩家：已建成、无行动在跑、未镇压、目标槽位空闲；
+            // 有在建/扩建工程时不连年开工。
+            bool building = world.Houses.Any(h => h.SchoolId == school.Id && h.State == HouseState.Building);
+            if (!building)
             {
-                int media = world.Houses.Count(h => h.SettlementId == start.Id
-                    && (h.Type == HouseType.Printshop || h.Type == HouseType.Radio)
-                    && h.State != HouseState.Destroyed && h.State != HouseState.Underground);
-                Polity polity = world.Polities.FirstOrDefault(p => p.Id == start.PolityId);
-                bool allowed = _schools.Support(world, school.Id, start.Id) >= _schools.Conf.BuildMinSupport
-                    || (polity != null && (_schools.HasActivePermit(world, school.Id, polity.Id)
-                        || _schools.HasActiveDelegation(world, school.Id, polity.Id)))
-                    || start.AutonomyLevel >= 2
-                    || start.IsBlockaded;
-                if (media < _schools.Conf.MediaSlots && allowed
-                    && (polity == null || !_schools.IsSchoolSuppressed(world, school.Id, polity.Id)))
+                foreach (var house in world.Houses.Where(h => h.SchoolId == school.Id
+                    && h.State == HouseState.Active && !h.IsPulpit).OrderBy(h => h.Id))
                 {
-                    // v1.13 修复：建印坊/电台的得分不再乘“支持缺口”——起始聚落支持满 100 后 gap=0，
-                    // 旧算法会把建印坊候选打成 0，学派从此不建印坊、只能靠本地讲学影响语言（跨聚落传抄断掉）。
-                    double affinity0 = _schools.DoctrineAffinity(world, school.Doctrine, start.Id);
-                    double adapt0 = Clamp((affinity0 - 0.7) / 0.6, 0, 1);
-                    double score = Clamp(0.35 + 0.35 * adapt0, 0.06, 0.90);
-                    if (score >= 0.05)
-                        result.Add(new DecisionCandidate
-                        {
-                            CandidateKey = "BUILD|Printshop|" + start.Id,
-                            ActionCode = "BUILD_Printshop",
-                            TargetId = start.Id,
-                            Score = score,
-                            Class = DecisionClass.Open
-                        });
+                    HouseType? next = SchoolService.NextHouseType(house.Type);
+                    if (!next.HasValue) continue;
+                    if (next.Value == HouseType.Printshop && year < Timeline.PrintYear) continue;
+                    if (next.Value == HouseType.Radio && year < Timeline.BroadcastYear) continue;
+                    bool busy = world.SchoolActions.Any(a => (a.HouseId == house.Id
+                        || (a.PartnerHouseId.HasValue && a.PartnerHouseId.Value == house.Id))
+                        && (a.State == SchoolActionState.Queued || a.State == SchoolActionState.Active
+                            || a.State == SchoolActionState.Withdrawing));
+                    if (busy) continue;
+                    Settlement hs = world.Settlements.FirstOrDefault(x => x.Id == house.SettlementId);
+                    Polity polity = hs != null ? world.Polities.FirstOrDefault(p => p.Id == hs.PolityId) : null;
+                    if (polity != null && _schools.IsSchoolSuppressed(world, school.Id, polity.Id)) continue;
+                    if (_schools.MediaSlotCount(world, house.SettlementId, house.Id) >= _schools.Conf.MediaSlots) continue;
+                    double affinityUp = _schools.DoctrineAffinity(world, school.Doctrine, house.SettlementId);
+                    double adaptUp = Clamp((affinityUp - 0.7) / 0.6, 0, 1);
+                    double upScore = Clamp(0.35 + 0.35 * adaptUp, 0.06, 0.90);
+                    result.Add(new DecisionCandidate
+                    {
+                        CandidateKey = "UPGRADE|" + house.Id,
+                        ActionCode = "UPGRADE",
+                        TargetId = house.Id,
+                        Score = upScore,
+                        Class = DecisionClass.Open
+                    });
                 }
             }
 
@@ -347,7 +343,6 @@ namespace LinguaTide.Engine.Schools
             // ② 在“与已有院舍相邻、尚无本派院舍”的聚落设讲坛（2 年、名望 −4，不占讲舍位）——
             //    讲坛建成后即可讲学（HasLecturePermission 对讲坛放行），把该聚落支持从 0 养到 20，再建正式书院。
             // 每次只考虑“没有在建工程”时扩张，避免连年到处开工。
-            bool building = world.Houses.Any(h => h.SchoolId == school.Id && h.State == HouseState.Building);
             if (!building && capacity > 0
                 && _schools.HouseCount(world, school.Id) < capacity * _schools.Conf.HouseSoftLimitFactor)
             {
@@ -362,8 +357,7 @@ namespace LinguaTide.Engine.Schools
                         && h.State != HouseState.Destroyed && !h.IsPulpit);
                     if (hasOwnHouseHere) continue;
                     // ---- 正式书院 ----
-                    int lecture = world.Houses.Count(h => h.SettlementId == site.Id && h.Type == HouseType.Academy
-                        && h.State != HouseState.Destroyed && h.State != HouseState.Underground);
+                    int lecture = _schools.LectureSlotCount(world, site.Id);
                     bool allowed = _schools.Support(world, school.Id, site.Id) >= _schools.Conf.BuildMinSupport
                         || (polity != null && (_schools.HasActivePermit(world, school.Id, polity.Id)
                             || _schools.HasActiveDelegation(world, school.Id, polity.Id)))
@@ -413,11 +407,13 @@ namespace LinguaTide.Engine.Schools
                     && (a.State == SchoolActionState.Queued || a.State == SchoolActionState.Active
                         || a.State == SchoolActionState.Withdrawing));
                 if (busy) continue;
+                bool suppressedHere = _actions.IsSuppressedAt(world, school, house.SettlementId);
+                // v1.13 渐进院舍：AI 让每所院舍干它的“本职”——书院讲学/保育/通译，印坊传抄，电台播送。
+                // （引擎允许高级院舍保留低级功能供玩家使用；AI 升级后即转向新媒介，否则升级白做。）
                 if (house.Type == HouseType.Academy)
                 {
                     int cost = _schools.ActionCapacityCost(world, school.Id, SchoolActionType.TongWenLecture);
-                    if (used + cost > capacity || _actions.IsSuppressedAt(world, school, house.SettlementId))
-                        continue;
+                    if (used + cost > capacity || suppressedHere) continue;
                     if (!house.IsPulpit) freeAcademies.Add(house);
                     if (_actions.HasLecturePermission(world, school, house.SettlementId))
                     {
@@ -430,13 +426,13 @@ namespace LinguaTide.Engine.Schools
                 else if (house.Type == HouseType.Printshop)
                 {
                     int cost = _schools.ActionCapacityCost(world, school.Id, SchoolActionType.Print);
-                    if (used + cost <= capacity && !_actions.IsSuppressedAt(world, school, house.SettlementId))
+                    if (used + cost <= capacity && !suppressedHere)
                         AddMediaCandidate(result, world, school, house, SchoolActionType.Print, cost);
                 }
                 else if (house.Type == HouseType.Radio)
                 {
                     int cost = _schools.ActionCapacityCost(world, school.Id, SchoolActionType.Broadcast);
-                    if (used + cost <= capacity && !_actions.IsSuppressedAt(world, school, house.SettlementId))
+                    if (used + cost <= capacity && !suppressedHere)
                         AddMediaCandidate(result, world, school, house, SchoolActionType.Broadcast, cost);
                 }
             }
@@ -594,8 +590,9 @@ namespace LinguaTide.Engine.Schools
         {
             double affinity = _schools.DoctrineAffinity(world, school.Doctrine, house.SettlementId);
             double adapt = Clamp((affinity - 0.7) / 0.6, 0, 1);
-            double score = Clamp(adapt * ActionPreference(school, type) - 0.08 * cost - 0.02, 0, 1);
-            if (score < 0.05) score = 0.05;
+            // v1.13：传抄/播送是跨聚落输出，且院舍已升级投入；给较高底分，避免新腾出的容量总被普通讲学占掉、
+            // 导致 AI 有印坊/电台却不传抄/不播送。
+            double score = Clamp(0.45 + 0.40 * adapt * ActionPreference(school, type), 0.10, 0.95);
             result.Add(new DecisionCandidate
             {
                 CandidateKey = "START|" + type + "|" + house.Id,
@@ -629,9 +626,9 @@ namespace LinguaTide.Engine.Schools
 
         private void ExecuteCandidate(WorldState world, School school, DecisionCandidate chosen)
         {
-            if (chosen.ActionCode == "BUILD_Printshop")
+            if (chosen.ActionCode == "UPGRADE")
             {
-                _actions.BuildHouse(world, school, HouseType.Printshop, chosen.TargetId);
+                _actions.UpgradeHouse(world, school, chosen.TargetId);
                 return;
             }
             if (chosen.ActionCode == "BUILD_Academy")
@@ -682,16 +679,16 @@ namespace LinguaTide.Engine.Schools
                         Azimuth = PickFieldForAi(world, school, year, "out:" + school.Id),
                         EffectiveYear = year + 1,
                         Title = school.Name + " 在 " + (st != null ? st.Name : "本派聚落") + " 挑战 " + rival.Name,
-                        Description = "对手发起对经典正统的挑战。本年选择应对方式，次年对决定胜负（词形 ⊃ 经典 ⊃ 仪式 ⊃ 词形）。",
+                        Description = "对手发起对经典正统的挑战。本年选择应对方式，次年对决定胜负（词形胜经典，经典胜仪式，仪式胜词形）。",
                         Options = new List<PendingOption>
                         {
-                            new PendingOption { Code = "Field:Lexicon", Label = "比词形", Hint = "以本派用词与对方争字面（词形 ⊃ 经典）" },
-                            new PendingOption { Code = "Field:Canon", Label = "比经典", Hint = "以本派范本经典争正统（经典 ⊃ 仪式）" },
-                            new PendingOption { Code = "Field:Rite", Label = "比仪式", Hint = "以本派讲学传帮制度争人心（仪式 ⊃ 词形）" }
+                            new PendingOption { Code = "Field:Lexicon", Label = "比词形", Hint = "以本派用词与对方争字面（词形胜经典）" },
+                            new PendingOption { Code = "Field:Canon", Label = "比经典", Hint = "以本派范本经典争正统（经典胜仪式）" },
+                            new PendingOption { Code = "Field:Rite", Label = "比仪式", Hint = "以本派讲学传帮制度争人心（仪式胜词形）" }
                         }
                     });
                     _schools.AddEvent(world, year, "RIVAL_CHALLENGE",
-                        school.Name + "（AI）在 " + (st != null ? st.Name : "聚落") + " 挑战 " + rival.Name,
+                        school.Name + " 在 " + (st != null ? st.Name : "聚落") + " 挑战 " + rival.Name,
                         school.Id, sId);
                     return;
                 }

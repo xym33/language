@@ -239,7 +239,7 @@ namespace LinguaTide.Engine.Tests
             politics.UpdateCulture(world, 3);
             Assert.Equal(srcCulture, dest.CultureId);
             Assert.Contains(world.Events, e => e.EventType == "CULTURE_SHIFT"
-                && e.SettlementId == dest.Id && e.Description != null && e.Description.Contains("MIGRATION"));
+                && e.SettlementId == dest.Id && e.Description != null && e.Description.Contains("迁徙"));
             Assert.True(dest.PoliticalLoyalty - loyaltyBefore <= 1.5, "迁移型变迁不得附带 +10 忠诚");
         }
 

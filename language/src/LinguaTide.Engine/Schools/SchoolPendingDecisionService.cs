@@ -297,7 +297,7 @@ namespace LinguaTide.Engine.Schools
                 string aiOption = PickAiOption(world, school, kind, sup.SettlementId);
                 ResolveRandomNotice(world, school, new PendingDecision { Type = kind, SettlementId = sup.SettlementId, Id = 0 }, aiOption);
                 _schools.AddEvent(world, year, "RANDOM_EVENT_AI",
-                    school.Name + "（AI）遭遇随机事件「" + RandomEventTitle(kind) + "」并选择「" + aiOption + "」",
+                    school.Name + " 遭遇随机事件「" + RandomEventTitle(kind) + "」，选择「" + RandomEventChoiceName(kind) + "」",
                     school.Id, sup.SettlementId);
             }
         }
@@ -312,6 +312,19 @@ namespace LinguaTide.Engine.Schools
                 case "STYLE_DISPUTE": return "文风之争";
                 case "FOLK_ORAL": return "方言歌谣";
                 default: return "疫病袭聚";
+            }
+        }
+
+        private static string RandomEventChoiceName(string kind)
+        {
+            switch (kind)
+            {
+                case "SCHOLAR_DEFECTION": return "收留并整理讲义";
+                case "RUMOR": return "公开澄清";
+                case "PATRON": return "受捐修馆";
+                case "STYLE_DISPUTE": return "迎战";
+                case "FOLK_ORAL": return "采录成谱";
+                default: return "施药济贫";
             }
         }
 
@@ -527,8 +540,7 @@ namespace LinguaTide.Engine.Schools
                 Azimuth = PickRivalField(world, rival, year, "rival:" + rival.Id),
                 EffectiveYear = year + 1,
                 Title = rival.Name + " 在 " + (st != null ? st.Name : "本派聚落") + " 挑战 " + player.Name,
-                Description = "对手发起对经典正统的挑战。选择本年应对方式后，双方对决于次年结算（三域相克，类似石头剪刀布）："
-                    + "词形（Lexicon）胜 经典（Canon）胜 仪式（Rite）胜 词形。",
+                Description = "对手发起对经典正统的挑战。选择本年应对方式后，双方对决于次年结算：词形胜经典，经典胜仪式，仪式胜词形。",
                 Options = FieldOptions(d => d)
             });
         }
@@ -548,9 +560,9 @@ namespace LinguaTide.Engine.Schools
             {
                 new PendingOption { Code = "Debate", Label = "公开答辩", Hint = "在聚落公开讲学辩论：按名望对比可能压制对手或反被削弱" },
                 new PendingOption { Code = "CiteCanon", Label = "出示经典", Hint = "以本派范本词形回应（需新鲜经典，立说后 30 年内）" },
-                new PendingOption { Code = "Field:Lexicon", Label = "比词形", Hint = "以本派用词与对方争字面（石剪刀布：词形 ⊃ 经典）" },
-                new PendingOption { Code = "Field:Canon", Label = "比经典", Hint = "以本派范本经典争正统（石剪刀布：经典 ⊃ 仪式）" },
-                new PendingOption { Code = "Field:Rite", Label = "比仪式", Hint = "以本派讲学传帮制度争人心（石剪刀布：仪式 ⊃ 词形）" }
+                new PendingOption { Code = "Field:Lexicon", Label = "比词形", Hint = "以本派用词与对方争字面（词形胜经典）" },
+                new PendingOption { Code = "Field:Canon", Label = "比经典", Hint = "以本派范本经典争正统（经典胜仪式）" },
+                new PendingOption { Code = "Field:Rite", Label = "比仪式", Hint = "以本派讲学传帮制度争人心（仪式胜词形）" }
             };
         }
 
@@ -980,7 +992,7 @@ namespace LinguaTide.Engine.Schools
                 Challenger = "PLAYER",
                 EffectiveYear = world.Year + 1,
                 Title = player.Name + " 向 " + rival.Name + " 发起学派论辩",
-                Description = "你发起挑战并在 " + (st != null ? st.Name : "该聚落") + " 选择对决域；对手将于次年应对并结算（三域相克：词形 ⊃ 经典 ⊃ 仪式 ⊃ 词形）。",
+                Description = "你发起挑战并在 " + (st != null ? st.Name : "该聚落") + " 选择对决域；对手将于次年应对并结算（词形胜经典，经典胜仪式，仪式胜词形）。",
                 Options = FieldOptions(d => d)
             });
             RecordCooldown(world, world.Year, "DUEL_PAIR", PairKey(player.Id, rival.Id)); // 键 = DUEL_PAIR:<pairKey>
@@ -1034,6 +1046,9 @@ namespace LinguaTide.Engine.Schools
                     _schools.AddEvent(world, year, "DUEL_RESULT",
                         player.Name + " 在" + FieldName(d.PlayerField) + "之争胜 " + rival.Name + "（" + FieldName(rivalField) + "，" + stName + "）",
                         player.Id, sid);
+                    AddDuelNotice(world, year,
+                        "论辩胜利：在" + FieldName(d.PlayerField) + "之争胜 " + rival.Name,
+                        "（" + stName + "，对方以" + FieldName(rivalField) + "应对）本派支持 +4、名望 +1.5；对手支持 −5、名望 −1.0");
                 }
                 else if (result == "lose")
                 {
@@ -1044,15 +1059,34 @@ namespace LinguaTide.Engine.Schools
                     _schools.AddEvent(world, year, "DUEL_RESULT",
                         player.Name + " 在" + FieldName(d.PlayerField) + "之争负于 " + rival.Name + "（" + FieldName(rivalField) + "，" + stName + "）",
                         player.Id, sid);
+                    AddDuelNotice(world, year,
+                        "论辩失利：在" + FieldName(d.PlayerField) + "之争负于 " + rival.Name,
+                        "（" + stName + "，对方以" + FieldName(rivalField) + "应对）本派支持 −4、名望 −1.5；对手支持 +3、名望 +1.0");
                 }
                 else
                 {
                     _schools.AddEvent(world, year, "DUEL_RESULT",
                         player.Name + " 与 " + rival.Name + " 在" + FieldName(d.PlayerField) + "之争不分胜负（" + stName + "）",
                         player.Id, sid);
+                    AddDuelNotice(world, year,
+                        "论辩平局：与 " + rival.Name + " 在" + FieldName(d.PlayerField) + "之争不分胜负",
+                        "（" + stName + "）双方均无支持与名望变化");
                 }
                 world.PendingDecisions.Remove(d);
             }
+        }
+
+        /// <summary>把玩家参与的论辩结果写入“上一年度与你有关的变化”，点击下一年后直接显示胜负。</summary>
+        private static void AddDuelNotice(WorldState world, int year, string title, string detail)
+        {
+            if (world.LastChangeNotices == null) world.LastChangeNotices = new List<PlayerChangeNotice>();
+            world.LastChangeNotices.Add(new PlayerChangeNotice
+            {
+                Year = year,
+                Kind = "DUEL",
+                Title = title,
+                Detail = detail
+            });
         }
 
         public static string FieldName(string field)

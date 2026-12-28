@@ -224,6 +224,8 @@ namespace LinguaTide.Engine.Configuration
                 throw new InvalidOperationException("balance.school.capacityEraCaps 必须包含 4 个时代上限");
             if (Balance.School.MaxSchools < 1)
                 throw new InvalidOperationException("balance.school.maxSchools 非法");
+            if (Balance.School.HouseBuildYears < 1 || Balance.School.HouseUpgradeYears < 1)
+                throw new InvalidOperationException("balance.school.houseBuildYears / houseUpgradeYears 必须 ≥ 1");
             if (Balance.School.SupportIdleHouseCap <= 0 || Balance.School.SupportIdleHouseCap > Balance.School.SupportMax)
                 throw new InvalidOperationException("balance.school.supportIdleHouseCap 须在 (0, supportMax] 内");
             if (Balance.Decision == null) throw new InvalidOperationException("balance.decision 缺失");

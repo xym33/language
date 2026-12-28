@@ -42,6 +42,8 @@ namespace LinguaTide.Engine.Model
         public int? SeizedYear { get; set; }
         /// <summary>v1.13：讲坛（便宜、不占讲舍位、只能讲学）；该聚落建舍后讲坛效果消失。</summary>
         public bool IsPulpit { get; set; }
+        /// <summary>v1.13：院舍按“书院 → 印坊 → 电台”渐进。非空表示正在扩建，完工后 Type 变为该类型（工期见 school.houseUpgradeYears）。</summary>
+        public HouseType? UpgradeToType { get; set; }
     }
 
     public sealed class SchoolAction

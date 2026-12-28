@@ -336,6 +336,16 @@
             border-color: rgba(207,171,109,.8); box-shadow: 0 0 0 2px rgba(207,171,109,.12);
         }
         .menu-screen .menu-field select option { color: #f0e8d9; background: #1a2028; }
+        .doctrine-detail {
+            margin-top: 12px; padding: 11px 13px; min-height: 190px;
+            color: #d9d0c1; background: rgba(255,255,255,.045);
+            border: 1px solid rgba(255,255,255,.09); border-left: 2px solid rgba(203,166,109,.75);
+            border-radius: 5px; font-size: 12.5px; line-height: 1.75;
+        }
+        .doctrine-detail .dd-title { margin-bottom: 5px; color: #f1e5cf; font-size: 15px; letter-spacing: 1px; }
+        .doctrine-detail .dd-goal { margin-bottom: 6px; padding: 6px 8px; color: #f0e3c8; background: rgba(203,166,109,.10); border-radius: 4px; }
+        .doctrine-detail .dd-row { margin-top: 5px; }
+        .doctrine-detail b { color: #e6d5b6; font-weight: 600; }
         .site-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
         .menu-screen .sites {
             display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px;
@@ -429,7 +439,6 @@
 
         <div id="main-menu" class="main-menu">
             <div class="menu-brand">
-                <div class="menu-kicker menu-kicker-en">LINGUATIDE</div>
                 <h1>语脉</h1>
                 <p>语言演化模拟器</p>
             </div>
@@ -461,6 +470,7 @@
                             <option value="TongYi">通译 · 两语相通而不必趋同</option>
                         </select>
                     </div>
+                    <div id="doctrine-detail" class="doctrine-detail"></div>
                 </div>
                 <div class="setup-col">
                     <div class="site-head">
@@ -568,7 +578,7 @@
             <div class="drawer-title" id="drawer-title">行动</div>
             <div class="drawer-context" id="drawer-context"></div>
         </div>
-        <button type="button" id="drawer-close" title="关闭（Esc）">关闭 ✕</button>
+        <button type="button" id="drawer-close" title="关闭窗口">关闭 ✕</button>
     </div>
     <div id="drawer-body" class="drawer-body"></div>
     <div id="drawer-result" class="drawer-result"></div>
@@ -874,6 +884,7 @@
         window.__newSeed = randomSeed();
         const seed = currentSeed();
         const doctrine = $('in-doctrine').value;
+        renderDoctrineDetail();
         chosenStartSite = null;
         updateStartButton();
         $('site-hint').textContent = '正在生成候选聚落…';
@@ -1341,7 +1352,7 @@
         const duelNote = isDuel
             ? (first.PlayerField
                 ? '<div class="pd" style="color:#2f6f8b">已选对决域「' + FIELD_NAME[first.PlayerField] + '」，第 ' + first.EffectiveYear + ' 年生效。</div>'
-                : '<div class="pd" style="color:#2f6f8b">本年选择应对方式，双方于第 ' + first.EffectiveYear + ' 年对决（三域相克：词形 ⊃ 经典 ⊃ 仪式 ⊃ 词形）。</div>')
+                : '<div class="pd" style="color:#2f6f8b">本年选择应对方式，双方于第 ' + first.EffectiveYear + ' 年对决（词形胜经典，经典胜仪式，仪式胜词形）。</div>')
             : '';
         let html = '<div class="popup-item"><div class="pt"><span class="py">第 ' + first.Year + ' 年</span>' + esc(first.Title || '') + '</div>' +
             (first.Description ? '<div class="pd">' + esc(first.Description) + '</div>' : '') + duelNote + '</div>';
@@ -1381,8 +1392,53 @@
     // ---------- v1.12 前端辅助 ----------
     const DOCTRINE_NAME = { TongWen: '同文', BaoYu: '保育', TongYi: '通译' };
     const DOCTRINE_DESC = { TongWen: '统一官话与标准语', BaoYu: '保护地方词形与语支', TongYi: '两语相通而不必趋同' };
+    const DOCTRINE_GUIDE = {
+        TongWen: {
+            title: '同文 · 统一官话与标准语',
+            goal: '让本派经典成为国家与各地通行的标准。结业判据：至少 2 个存续政权立本派为国家学派（或采本派经典），或至少 1 个政权采本派经典且本派范本进入至少 6 个聚落。',
+            how: '用顺化讲学把各聚落词形逐词改向本派范本；用立说统一范本；用游说提高政权接纳度、争取被立为国家学派；政权自行推行的官学、正字法与官方传播也会替本派推广标准。',
+            edge: '平原、河谷、海岸与政权标准源所在聚落为适配地形（支持增长更快）；顺化讲学在自治聚落不会被折减。',
+            caution: '丘陵、湿地、海岛为不利地形；同文会削弱地方词形认同，容易招致保育派与地方势力抵制，注意待办中的查封预警。'
+        },
+        BaoYu: {
+            title: '保育 · 保护地方词形与语支',
+            goal: '守住地方语言，不让外来词形与规则冲掉本地传统。结业判据：结业时守住至少 4 个聚落（本派仍能压低外来影响，或本派支持达到 30 以上），或守住至少 2 个且档案词形仍在原聚落留存至少 8 个。',
+            how: '用保育行动抵御外来词形与规则、抬高语言认同，并每 5 年自动生成语言档案；配合专属行为（方言采录、口述史、刻石立碑等）锁定认同与档案；也可做逆化讲学，公开教本地词形。',
+            edge: '丘陵、湿地、海岛、自治聚落与被封锁聚落为适配地形（支持增长更快）。',
+            caution: '平原、海岸为不利地形；保育通常不直接扩张，走政权接纳度与国家学派路线较难；要尽早选定要守的聚落并布局档案。'
+        },
+        TongYi: {
+            title: '通译 · 两语相通而不必趋同',
+            goal: '让不同语言的人能互相听懂，而不是让一方改口。结业判据：结业时至少 3 对通译聚落的有效互通度达到 65 以上。',
+            how: '在通路可达的两所院舍间开启通译行动，直接提高两地互通度；先建第二所院舍形成第一对通译，再用专属行为（对照词典、译经堂、双语学堂等）叠加互通；保护通路，避免两端同时被封锁。',
+            edge: '通译只占 1 格容量（其他主张占 2 格）；通路平均通行度较高的枢纽聚落，以及处于战争或占领邻接的聚落为适配地形。',
+            caution: '孤岛为不利地形；通译不改变词形、也不能阻止两边继续分化，长期仍需配合讲学或立说维持互通；战争与封锁会让效果下降。'
+        }
+    };
+    function renderDoctrineDetail() {
+        const box = $('doctrine-detail');
+        if (!box) return;
+        const code = $('in-doctrine') ? $('in-doctrine').value : 'TongWen';
+        const g = DOCTRINE_GUIDE[code] || DOCTRINE_GUIDE.TongWen;
+        box.innerHTML = '<div class="dd-title">' + esc(g.title) + '</div>' +
+            '<div class="dd-goal"><b>本局目标</b>：' + esc(g.goal) + '</div>' +
+            '<div class="dd-row"><b>怎么打</b>：' + esc(g.how) + '</div>' +
+            '<div class="dd-row"><b>优势与适配</b>：' + esc(g.edge) + '</div>' +
+            '<div class="dd-row"><b>注意</b>：' + esc(g.caution) + '</div>';
+    }
     const HOUSE_NAME = { Academy: '书院', Printshop: '印坊', Radio: '电台' };
     const HOUSE_STATE = { Building: '建造中', Active: '启用', Underground: '地下', Seized: '被查封', Suspended: '停摆', Destroyed: '已毁' };
+    // v1.13：院舍渐进（书院→印坊→电台）；扩建中显示目标类型与完工年
+    function houseLabel(h) {
+        if (!h) return '';
+        const base = h.IsPulpit ? '讲坛' : HOUSE_NAME[h.Type];
+        if (h.UpgradeToType) return base + ' → ' + HOUSE_NAME[h.UpgradeToType];
+        return base;
+    }
+    function houseStateLabel(h) {
+        if (h.State === 'Building' && h.UpgradeToType) return '扩建中';
+        return HOUSE_STATE[h.State] || h.State;
+    }
     const ACTION_NAME = { TongWenLecture: '顺化讲学', ReverseLecture: '逆化讲学', Conserve: '保育', Translate: '通译', Print: '传抄', Broadcast: '播送' };
     const ACTION_STATE = { Queued: '排队', Active: '进行中', Withdrawing: '撤收中', Ended: '已结束' };
     const ERA_NAME = { Oral: '口传', Script: '文字', Print: '印刷', Broadcast: '广播' };
@@ -1890,6 +1946,9 @@
         });
         each('[data-merge]', function (b) { b.onclick = function () { command({ type: 'MergeSchool', targetSchoolId: Number(b.dataset.merge) }, '合宗'); }; });
         each('[data-challenge]', function (b) { b.onclick = function () { command({ type: 'RivalChallenge', rivalSchoolId: Number(b.dataset.challenge) }, '竞争论辩'); }; });
+        each('[data-upgrade]', function (b) {
+            b.onclick = function () { command({ type: 'UpgradeHouse', houseId: Number(b.dataset.upgrade) }, '扩建院舍'); };
+        });
         each('[data-act2]', function (b) {
             b.onclick = function () {
                 const parts = b.dataset.act2.split(':');
@@ -1926,7 +1985,7 @@
         const blockers = pendingBlockers();
         let html = '<div class="role-head"><div><h3>' + esc(p.Name) + '</h3><span class="role-doctrine">' + doctrine + ' · ' + (DOCTRINE_DESC[p.Doctrine] || '') + '</span></div>' +
             '<span class="role-doctrine">' + esc(p.Status === 'Active' ? '在册' : p.Status === 'Marginalized' ? '边缘化' : '历史') + '</span></div>' +
-            '<div class="role-sub"><span title="每年 2 个学派行动点：建舍/开行动/立说/游说/合宗/竞争/发展/专属/争夺各消耗 1 点；处理待办与跳过不消耗">本年行动点 <b>' + ap + ' / 2</b></span>' +
+            '<div class="role-sub"><span title="每年 2 个学派行动点：建舍/扩建/开行动/立说/游说/合宗/竞争/发展/专属/争夺各消耗 1 点；处理待办与跳过不消耗">本年行动点 <b>' + ap + ' / 2</b></span>' +
             (blockers.length ? ' · <span style="color:#c0261a;font-weight:bold">有待处理事件 ' + blockers.length + ' 个（处理前不可推进、不可下其他命令）</span>' : '') +
             (ap <= 0 && !blockers.length ? ' · <span class="sub">行动点已用完，可点“跳过本年至下一年”推进</span>' : '') + '</div>' +
             '<div class="role-sub">起始聚落 ' + (start ? esc(start.Name) : '-') + (startPol ? '（' + esc(startPol.Name) + '）' : '') + ' · 创派于第 ' + p.FoundedYear + ' 年 · 已立派 ' + Math.max(0, state.year - p.FoundedYear) + ' 年</div>';
@@ -1936,7 +1995,7 @@
             '<div class="meter" title="支持人口：各聚落支持度折算的人口总和"><span class="label">支持人口</span><span class="num" style="width:auto">' + (state.supportPopulation !== undefined ? Number(state.supportPopulation).toFixed(1) : '-') + '</span></div>';
 
         html += '<div class="role-grid">' +
-            '<div class="kv"><span>经典版本</span><span>' + (canon ? 'v' + canon.CurrentVersion : '—') + '</span></div>' +
+            '<div class="kv"><span>经典版本</span><span>' + (canon ? '第 ' + canon.CurrentVersion + ' 版' : '—') + '</span></div>' +
             '<div class="kv"><span>待立说</span><span>' + (pendingRevs.length ? pendingRevs.map(function (r) { return '#' + r.Id + '（' + r.DueYear + ' 年生效）'; }).join('、') : '无') + '</span></div>' +
             '<div class="kv"><span>在册学派</span><span>' + activeSchools.length + ' / 4</span></div>' +
             '<div class="kv"><span>院舍</span><span>' + houses.length + ' 所</span></div>' +
@@ -1950,8 +2009,8 @@
         houses.forEach(function (h) {
             const st = h.State === 'Active' ? 'ok' : h.State === 'Destroyed' || h.State === 'Seized' ? 'bad' : '';
             const acts = actions.filter(function (a) { return a.HouseId === h.Id || a.PartnerHouseId === h.Id; });
-            assetsHtml += '<div class="asset-row"><span>' + HOUSE_NAME[h.Type] + ' · ' + settlementName(h.SettlementId) + ' #' + h.Id + (acts.length ? ' <span class="tag">' + acts.map(function (a) { return ACTION_NAME[a.Type] + '·' + ACTION_STATE[a.State]; }).join('、') + '</span>' : '') + '</span>' +
-                '<span><span class="tag ' + st + '">' + HOUSE_STATE[h.State] + '</span> <a data-sel="' + h.SettlementId + '">查看聚落</a></span></div>';
+            assetsHtml += '<div class="asset-row"><span>' + esc(houseLabel(h)) + ' · ' + settlementName(h.SettlementId) + ' #' + h.Id + (acts.length ? ' <span class="tag">' + acts.map(function (a) { return ACTION_NAME[a.Type] + '·' + ACTION_STATE[a.State]; }).join('、') + '</span>' : '') + '</span>' +
+                '<span><span class="tag ' + st + '">' + esc(houseStateLabel(h)) + '</span> <a data-sel="' + h.SettlementId + '">查看聚落</a></span></div>';
         });
 
         // 信众
@@ -2020,7 +2079,7 @@
                 const cdOrg = cdLeft('DEV_ORGANIZE:' + sel.Id, 3);
                 const aBtns = actBtn('data-act2="Develop:rally"', '凝聚信众' + (cdRally > 0 ? '（冷却 ' + cdRally + ' 年）' : ''),
                         '巩固信众：该聚落本派支持 +1、名望 +0.3。需该聚落已有本派院舍；同聚落冷却 5 年；消耗 1 行动点。',
-                        devOpt(selHasOwnHouse && cdRally === 0, !selHasOwnHouse ? '该聚落没有本派院舍（A 类需先建舍）。' : '同聚落冷却剩余 ' + cdRally + ' 年。')) +
+                        devOpt(selHasOwnHouse && cdRally === 0, !selHasOwnHouse ? '该聚落没有本派院舍（巩固类需先建舍）。' : '同聚落冷却剩余 ' + cdRally + ' 年。')) +
                     actBtn('data-act2="Develop:book"', '著书立说' + (cdBook > 0 ? '（冷却 ' + cdBook + ' 年）' : ''),
                         '著书立说：名望 +2，消耗该聚落本派支持 10（需支持 ≥10）。需该聚落已有本派院舍；同聚落冷却 5 年；消耗 1 行动点。',
                         devOpt(selHasOwnHouse && selSup >= 10 && cdBook === 0, !selHasOwnHouse ? '该聚落没有本派院舍。' : selSup < 10 ? '该聚落本派支持不足 10（当前 ' + Number(selSup).toFixed(1) + '）。' : '同聚落冷却剩余 ' + cdBook + ' 年。')) +
@@ -2040,11 +2099,11 @@
                         '组织信众：该聚落本派支持 +2。同聚落冷却 3 年；会招致政权注意（提高被镇压的倾向）；消耗 1 行动点。',
                         devOpt(cdOrg === 0, '同聚落冷却剩余 ' + cdOrg + ' 年。'));
                 if (selHasOwnHouse) {
-                    body += '<div class="drawer-sub">A 类 · 巩固所选聚落（该聚落已有本派院舍）</div><div class="drawer-actions">' + aBtns + '</div>';
-                    body += '<div class="drawer-sub">B 类 · 扩张（作用于所选聚落及相邻：设讲坛 / 巡回 / 联络 / 组织）</div><div class="drawer-actions">' + bBtns + '</div>';
+                    body += '<div class="drawer-sub">巩固所选聚落（该聚落已有本派院舍）</div><div class="drawer-actions">' + aBtns + '</div>';
+                    body += '<div class="drawer-sub">扩张（作用于所选聚落及相邻：设讲坛 / 巡回 / 联络 / 组织）</div><div class="drawer-actions">' + bBtns + '</div>';
                 } else {
-                    body += '<div class="drawer-sub">B 类 · 扩张（该聚落尚无本派院舍：先设讲坛 / 组织信众）</div><div class="drawer-actions">' + bBtns + '</div>';
-                    body += '<div class="drawer-sub">A 类 · 巩固（需先在本聚落建舍）</div><div class="drawer-actions">' + aBtns + '</div>';
+                    body += '<div class="drawer-sub">扩张（该聚落尚无本派院舍：先设讲坛 / 组织信众）</div><div class="drawer-actions">' + bBtns + '</div>';
+                    body += '<div class="drawer-sub">巩固（需先在本聚落建舍）</div><div class="drawer-actions">' + aBtns + '</div>';
                 }
                 body += drawerHint('灰掉的按钮写明不可实施原因（缺院舍/名望/支持、冷却中、已设过等）；这些情况点击也不会消耗冷却或行动点。');
             }
@@ -2169,10 +2228,10 @@
             groups.push({ key: 'compete', label: '争夺', sub: '1 行动点·冷却 5 年', title: '争夺（对学派·消耗 1 行动点，共享冷却 5 年）', html: body });
         })();
 
-        // 4) 建院舍
+        // 4) 建院舍 / 扩建（v1.13：书院→印坊→电台渐进，同一聚落同派只保留 1 所主院舍）
         (function () {
             let body = '';
-            if (!sel) body = drawerHint('先在地图上选中一个聚落。');
+            if (!sel) body = drawerHint('先在地图上选中一个聚落（建书院或扩建该聚落的本派院舍）。');
             else {
                 const pol = selPol;
                 const sup = selSup;
@@ -2181,8 +2240,15 @@
                 const hasDelegation = commissions.some(function (c) { return c.SchoolId === p.Id && c.PolityId === sel.PolityId && c.Type === 'LanguageDelegation' && c.Active && (c.EndYear == null || c.EndYear > state.year); });
                 const suppressed = !!(pol && pol.SuppressedSchoolIds && pol.SuppressedSchoolIds.indexOf(p.Id) >= 0);
                 const allowed = sup >= 20 || hasPermit || hasDelegation || sel.AutonomyLevel >= 2 || sel.IsBlockaded;
-                const lectureSlot = world.Houses.some(function (h) { return h.SchoolId === p.Id && h.SettlementId === sel.Id && h.Type === 'Academy' && h.State !== 'Destroyed'; });
-                const mediaSlot = world.Houses.some(function (h) { return h.SettlementId === sel.Id && (h.Type === 'Printshop' || h.Type === 'Radio') && h.State !== 'Destroyed'; });
+                // 有效类型 = 扩建目标类型（施工期即占目标槽位）
+                const effType = function (h) { return h.UpgradeToType || h.Type; };
+                const ownMainHere = world.Houses.some(function (h) { return h.SchoolId === p.Id && h.SettlementId === sel.Id && h.State !== 'Destroyed' && !h.IsPulpit; });
+                const ownMainHousesHere = world.Houses.filter(function (h) { return h.SchoolId === p.Id && h.SettlementId === sel.Id && h.State !== 'Destroyed' && !h.IsPulpit; });
+                const lectureCount = world.Houses.filter(function (h) { return h.SettlementId === sel.Id && h.State !== 'Destroyed' && h.State !== 'Underground' && !h.IsPulpit && effType(h) === 'Academy'; }).length;
+                const lectureFull = lectureCount >= 2;
+                const mediaCountExcept = function (excludeId) {
+                    return world.Houses.filter(function (h) { return h.Id !== excludeId && h.SettlementId === sel.Id && h.State !== 'Destroyed' && h.State !== 'Underground' && effType(h) !== 'Academy'; }).length;
+                };
                 const houseCount = world.Houses.filter(function (h) { return h.SchoolId === p.Id && h.State !== 'Destroyed'; }).length;
                 const softCap = state.capacity * 2;
                 const softBlocked = state.capacity > 0 && houseCount >= softCap;
@@ -2192,34 +2258,60 @@
                 if (!allowed) reasons.push('无支持/许可/自治（本派支持 ' + Number(sup).toFixed(1) + ' < 20）');
                 if (softBlocked) reasons.push('院舍数已达容量软上限（' + houseCount + '/' + softCap + '）');
                 if (apOff) reasons.push('行动点已用完');
-                const canAcademy = sel.Population >= 30 && !suppressed && allowed && !lectureSlot && !softBlocked && !apOff;
-                const canMedia = sel.Population >= 30 && !suppressed && allowed && !mediaSlot && !softBlocked && !apOff;
-                const canRadio = canMedia && state.year >= 240;
+                const ownReasons = reasons.slice();
+                if (ownMainHere) ownReasons.push('该聚落已有本派主院舍（可扩建，不能再建）');
+                else if (lectureFull) ownReasons.push('该聚落讲舍位已满（每聚落 2 所书院）');
+                const canAcademy = ownReasons.length === 0;
                 const tipBase = reasons.join('；');
-                const desAcademy = '建书院：需人口 ≥30、本派在该聚落支持 ≥20（或有该国许可/受任、或自治/被封锁）、未被政权镇压、未超容量软上限（院舍数 < 容量×2），且该聚落讲舍位未满（每聚落 2 所书院）。3 年建成；建舍不占容量；建成后可开讲学/保育或闲置自动积累支持（到 80 为限）。消耗 1 行动点。';
-                const desMedia = '建印坊：条件同书院（支持 ≥20 或许可/自治/封锁、未超软上限），且该聚落传舍位未占（每聚落 1 个印坊或电台）。3 年建成；建成后可开“传抄”（每 5 年一次跨聚落传播范本词形）。消耗 1 行动点。';
-                const desRadio = '建电台（第 240 年后）：条件同印坊。建成后可开“播送”：每年向其他聚落传播本派范本词形（比印坊更频繁）。消耗 1 行动点。';
+                const desAcademy = '建书院：需人口 ≥30、本派在该聚落支持 ≥20（或有该国许可/受任、或自治/被封锁）、未被政权镇压、未超容量软上限（院舍数 < 容量×2）、该聚落尚无本派主院舍、讲舍位未满（每聚落 2 所书院，扩建中的印坊/电台占传舍位）。3 年建成；建舍不占容量；建成后可讲学/保育/通译，第 150 年后可扩建为印坊、第 240 年后扩建为电台。消耗 1 行动点。';
                 body += '<div class="drawer-sub">当前选中：' + esc(sel.Name) + (pol ? '（' + esc(pol.Name) + '）' : '') +
                     ' · 人口 ' + sel.Population + ' · 本派支持 ' + Number(sup).toFixed(1) + '</div>';
-                body += '<div class="drawer-actions">' +
-                    actBtn('data-cmd="house:Academy"', '建书院（' + esc(sel.Name) + '）', desAcademy, { cls: 'primary', disabled: !canAcademy, reason: canAcademy ? '' : (tipBase || (lectureSlot ? '该聚落已有本派书院' : '')) }) +
-                    actBtn('data-cmd="house:Printshop"', '建印坊', desMedia, { disabled: !canMedia, reason: canMedia ? '' : (tipBase || (mediaSlot ? '该聚落已有本派印坊或电台' : '')) }) +
-                    actBtn('data-cmd="house:Radio"', '建电台' + (state.year < 240 ? '（240 年后）' : ''), desRadio, { disabled: !canRadio, reason: canRadio ? '' : (tipBase || (mediaSlot ? '该聚落已有本派印坊或电台' : '需到第 240 年之后')) }) +
+                body += '<div class="drawer-sub">新建书院（3 年）</div><div class="drawer-actions">' +
+                    actBtn('data-cmd="house:Academy"', '建书院（' + esc(sel.Name) + '）', desAcademy, { cls: 'primary', disabled: !canAcademy, reason: canAcademy ? '' : ownReasons.join('；') }) +
                     '</div>';
-                const whyAll = reasons.slice();
-                if (lectureSlot) whyAll.push('该聚落已有本派书院（讲舍位已占）');
-                if (mediaSlot) whyAll.push('该聚落传舍位已被占用');
-                if (whyAll.length) body += drawerHint('不可用原因：' + whyAll.join('；') + '。');
+
+                // 扩建已有院舍（仅选中聚落内的本派主院舍；讲坛不可扩建）
+                body += '<div class="drawer-sub">扩建已有院舍（1 行动点·2 年；高级保留低级全部功能）</div><div class="drawer-actions">';
+                if (!ownMainHousesHere.length) body += drawerHint('选中聚落尚无本派主院舍（讲坛不算；请先建书院或对书院扩建）。');
+                ownMainHousesHere.forEach(function (h) {
+                    const nextType = h.Type === 'Academy' ? 'Printshop' : (h.Type === 'Printshop' ? 'Radio' : null);
+                    if (!nextType) {
+                        body += '<span class="act-item" data-desc="' + esc('该聚落的本派电台已是最高级院舍（第 240 年后），无更高一级可扩建。') + '"><button disabled>电台已是最高级</button></span>';
+                        return;
+                    }
+                    const needYear = nextType === 'Printshop' ? 150 : 240;
+                    const eraName = nextType === 'Printshop' ? '印刷时代' : '广播时代';
+                    const upReasons = [];
+                    if (h.State !== 'Active') upReasons.push('院舍当前不可用（扩建中/被查封/地下/停用/已毁）');
+                    const busy = actions.some(function (a) { return a.HouseId === h.Id || a.PartnerHouseId === h.Id; });
+                    if (busy) upReasons.push('院舍正在承载行动（含退场期），先停止并等退场结束');
+                    if (suppressed) upReasons.push('该政权已镇压本派');
+                    if (state.year < needYear) upReasons.push('需到第 ' + needYear + ' 年（' + eraName + '）');
+                    if (mediaCountExcept(h.Id) >= 1) upReasons.push('该聚落传舍位已满（每聚落 1 所印坊/电台）');
+                    if (apOff) upReasons.push(apWhy);
+                    const canUp = upReasons.length === 0;
+                    const upDesc = '扩建院舍：将' + HOUSE_NAME[h.Type] + '扩建为' + HOUSE_NAME[nextType] +
+                        '（' + (nextType === 'Printshop' ? '第 150 年后（印刷时代）' : '第 240 年后（广播时代）') + '，2 年完工）。' +
+                        '条件：院舍已建成且当前无行动在跑（退场期也算占用）、未被政权镇压、该聚落传舍位空闲（每聚落 1 所印坊/电台）。' +
+                        '扩建期间院舍不可用；完工后保留书院全部功能（讲学/逆化/保育/通译）' +
+                        (nextType === 'Printshop' ? '并新增传抄（每 5 年一次跨聚落传播范本词形）' : '，并新增播送（每年向其他聚落传播范本词形）；电台也可继续传抄') +
+                        '。同一聚落同派只保留这 1 所主院舍。消耗 1 行动点。';
+                    body += actBtn('data-upgrade="' + h.Id + '"', '扩建：' + HOUSE_NAME[h.Type] + ' → ' + HOUSE_NAME[nextType] + '（2 年）', upDesc,
+                        { disabled: !canUp, reason: canUp ? '' : upReasons.join('；') });
+                });
+                body += '</div>';
+                const whyAll = ownReasons.slice();
+                if (ownReasons.length) body += drawerHint('新建书院不可用：' + ownReasons.join('；') + '。');
             }
-            groups.push({ key: 'build', label: '建院舍', sub: '选中聚落', title: '建院舍（选中聚落）', html: body });
+            groups.push({ key: 'build', label: '建院舍·扩建', sub: '选中聚落', title: '建院舍 / 扩建（选中聚落）', html: body });
         })();
 
-        // 5) 启动行动
+        // 5) 启动行动（v1.13：高级院舍保留低级全部功能——书院可讲学/保育/通译；印坊再加传抄；电台再加播送）
         (function () {
             let body = '';
             const selHouses = houses.filter(function (h) { return sel && h.SettlementId === sel.Id && h.State === 'Active'; });
             if (!sel) body = drawerHint('先在地图上选中一个聚落（启动行动作用于选中聚落的本派院舍）。');
-            else if (!selHouses.length) body = drawerHint('选中聚落没有可用的本派院舍（需已建成的书院/印坊/电台，且未被查封/占领/毁弃）。');
+            else if (!selHouses.length) body = drawerHint('选中聚落没有可用的本派院舍（需已建成且未被查封/地下/停用；扩建中不可行动）。');
             else {
                 const commissions = world.LanguageCommissions || [];
                 const hasPermitHere = commissions.some(function (c) { return c.SchoolId === p.Id && c.PolityId === sel.PolityId && c.Type === 'LecturingPermit' && c.Active && (c.EndYear == null || c.EndYear > state.year); });
@@ -2242,21 +2334,27 @@
                         if (apOff) reasons.push(apWhy);
                         return reasons.length ? { disabled: true, reason: reasons.join(' ') } : {};
                     };
-                    if (h.Type === 'Academy') {
-                        const isPulpit = !!h.IsPulpit;
-                        const hname = isPulpit ? '讲坛' : '书院';
-                        body += actBtn('data-act="TongWenLecture:' + h.Id + '"', '顺化讲学（' + hname + '）', '顺化讲学：每年以本派范本比对本地词形，逐词推动尚未一致的词改用范本（已一致的比例越高，剩余词改得越慢）；本聚落语言认同 −0.8/年、本派支持 +1.5×适配/年；本地新规则获得 ×0.3。占用 1 格容量；停止后进入 3 年退场期。', opt('lecture')) +
-                            actBtn('data-act="ReverseLecture:' + h.Id + '"', '逆化讲学（' + hname + '）', '逆化讲学：教学本地现行词形——本聚落声望 +0.02/年、认同 +0.5/年、本派支持 +1.5×适配/年、本地新规则获得 ×0.3。若与官方标准冲突，会被所属政权视为敌对行动（可被镇压）。', opt('lecture')) +
-                            (isPulpit
-                                ? actBtn('data-act="Conserve:' + h.Id + '"', '保育（讲坛不可用）', '保育：抵御外来词形/规则传播（外来采纳 ×0.4、本地新规则 ×1.5），语言认同 +1.0/年、本派支持 +1.2×适配/年；每 5 年为本聚落生成一份语言档案。', { disabled: true, reason: '讲坛只能讲学（顺化/逆化），不能保育。' })
-                                : actBtn('data-act="Conserve:' + h.Id + '"', '保育（书院）', '保育：抵御外来词形/规则传播（外来采纳 ×0.4、本地新规则 ×1.5），语言认同 +1.0/年、本派支持 +1.2×适配/年；每 5 年为本聚落生成一份语言档案。', opt('other')));
-                    } else if (h.Type === 'Printshop') {
-                        body += actBtn('data-act="Print:' + h.Id + '"', '传抄（印坊）', '传抄：每 5 年一次的传抄波次——从本派经典范本向各聚落传播有差异的词形（每个差异词约 35% 概率被采用，单次至多 5 词）；目标认同 −1.0/次，本派名望 +0.05/次。', opt('other'));
-                    } else if (h.Type === 'Radio') {
-                        body += actBtn('data-act="Broadcast:' + h.Id + '"', '播送（电台）', '播送：每年一次——向其他聚落传播本派范本词形（每个差异词约 25% 概率被采用，单次 1 词）；目标认同 −0.8/次，本派名望 +0.05/次。', opt('other'));
+                    const hname = h.IsPulpit ? '讲坛' : HOUSE_NAME[h.Type];
+                    const lectureBaseDesc = '每年以本派范本比对本地词形，逐词推动尚未一致的词改用范本（已一致的比例越高，剩余词改得越慢）；本聚落语言认同 −0.8/年、本派支持 +1.5×适配/年；本地新规则获得 ×0.3。占用 1 格容量；停止后进入 3 年退场期。';
+                    // 讲学/逆化：任意院舍（讲坛也可）
+                    body += actBtn('data-act="TongWenLecture:' + h.Id + '"', '顺化讲学（' + hname + '）', '顺化讲学：' + lectureBaseDesc, opt('lecture')) +
+                        actBtn('data-act="ReverseLecture:' + h.Id + '"', '逆化讲学（' + hname + '）', '逆化讲学：教学本地现行词形——本聚落声望 +0.02/年、认同 +0.5/年、本派支持 +1.5×适配/年、本地新规则获得 ×0.3。若与官方标准冲突，会被所属政权视为敌对行动（可被镇压）。', opt('lecture'));
+                    // 保育：主院舍可用；讲坛不可
+                    if (h.IsPulpit) {
+                        body += actBtn('data-act="Conserve:' + h.Id + '"', '保育（讲坛不可用）', '保育：抵御外来词形/规则传播（外来采纳 ×0.4、本地新规则 ×1.5），语言认同 +1.0/年、本派支持 +1.2×适配/年；每 5 年为本聚落生成一份语言档案。', { disabled: true, reason: '讲坛只能讲学（顺化/逆化），不能保育或通译。' });
+                    } else {
+                        body += actBtn('data-act="Conserve:' + h.Id + '"', '保育（' + hname + '）', '保育：抵御外来词形/规则传播（外来采纳 ×0.4、本地新规则 ×1.5），语言认同 +1.0/年、本派支持 +1.2×适配/年；每 5 年为本聚落生成一份语言档案。', opt('other'));
+                    }
+                    // 传抄：印坊或电台（高级保留低级功能）
+                    if (h.Type === 'Printshop' || h.Type === 'Radio') {
+                        body += actBtn('data-act="Print:' + h.Id + '"', '传抄（' + hname + '）', '传抄：每 5 年一次的传抄波次——从本派经典范本向各聚落传播有差异的词形（每个差异词约 35% 概率被采用，单次至多 5 词）；目标认同 −1.0/次，本派名望 +0.05/次。印坊/电台均可传抄。', opt('other'));
+                    }
+                    // 播送：仅电台
+                    if (h.Type === 'Radio') {
+                        body += actBtn('data-act="Broadcast:' + h.Id + '"', '播送（电台）', '播送：每年一次——向其他聚落传播本派范本词形（每个差异词约 25% 概率被采用，单次 1 词）；目标认同 −0.8/次，本派名望 +0.05/次。电台也可继续传抄。', opt('other'));
                     }
                 });
-                body += '</div>' + drawerHint('书院（讲学/保育）与传舍（传抄/播送）各自占用 1 格容量；灰掉的按钮写明不可实施原因。');
+                body += '</div>' + drawerHint('院舍渐进：书院可讲学/保育/通译；扩建为印坊后保留全部低级功能并新增传抄；扩建为电台后保留印坊功能并新增播送（电台也可传抄）。一座院舍同时只能承载 1 个行动，均占 1 格容量。');
             }
             groups.push({ key: 'startaction', label: '启动行动', sub: '选中聚落的院舍', title: '启动行动（选中聚落的院舍）', html: body });
         })();
@@ -2408,7 +2506,7 @@
                     if (apOff) reasons.push(apWhy);
                     const opt = reasons.length ? { disabled: true, reason: reasons.join(' ') } : {};
                     body += actBtn('data-challenge="' + x.Id + '"', '挑战 ' + esc(x.Name) + (cd > 0 ? '（冷却 ' + cd + ' 年）' : ''),
-                        '发起学派论辩（消耗 1 行动点）：当年选对决域（词形 ⊃ 经典 ⊃ 仪式 ⊃ 词形），次年结算——胜者支持与名望上升、败者下降；同一对学派 5 年内只能论辩一次。',
+                        '发起学派论辩（消耗 1 行动点）：当年选对决域（词形胜经典，经典胜仪式，仪式胜词形），次年结算——胜者支持与名望上升、败者下降；同一对学派 5 年内只能论辩一次。',
                         opt);
                 });
                 body += '</div>' + drawerHint('论辩当年选域、次年揭晓；对手若为玩家，会弹出窗口让对方选域。条件不满足（冷却/已有论辩/行动点不足/无交集等）时按钮置灰，且不会消耗冷却。');
@@ -2506,7 +2604,7 @@
             if (polity && polity.AdoptedSchoolId === sc.Id) tags.push('<span class="tag ok">国家学派</span>');
             if (polity && (polity.SuppressedSchoolIds || []).indexOf(sc.Id) >= 0) tags.push('<span class="tag bad">被镇压</span>');
             const houseTxt = r.houses.length
-                ? '院舍 ' + r.houses.map(function (h) { return HOUSE_NAME[h.Type] + (h.State === 'Active' ? '' : '（' + HOUSE_STATE[h.State] + '）'); }).join('、')
+                ? '院舍 ' + r.houses.map(function (h) { return houseLabel(h) + (h.State === 'Active' ? '' : '（' + houseStateLabel(h) + '）'); }).join('、')
                 : '';
             schoolsHtml += '<div class="settle-school' + (sc.IsPlayer ? ' me' : '') + '">' +
                 '<span class="nm">' + esc(sc.Name) + (tags.length ? ' ' + tags.join(' ') : '') + '</span>' +
@@ -2526,16 +2624,28 @@
             '<div class="settle-line"><span title="政治忠诚：对所属政权的效忠；偏低会加大独立/叛乱风险"><span class="k">政治忠诚</span> ' + Number(s.PoliticalLoyalty).toFixed(1) + '</span><span title="语言认同：对本地语言/词形的认同度；≥62 且政治忠诚偏低易触发独立"><span class="k">语言认同</span> ' + Number(s.LanguageIdentity).toFixed(1) + '</span>' +
             '<span title="威望：聚落的文化声望，影响首府评分与传播"><span class="k">威望</span> ' + Number(s.Prestige).toFixed(2) + '</span><span title="本派支持：本派在该聚落的支持度（0–100）"><span class="k">本派支持</span> ' + Number(sup).toFixed(1) + '</span>' +
             '<span><span class="k">词库</span> ' + world.Lexicon.filter(function (e) { return e.SettlementId === s.Id; }).length + ' 条</span>' +
-            (houses.length ? '<span><span class="k">本派院舍</span> ' + houses.map(function (h) { return HOUSE_NAME[h.Type] + '#' + h.Id + '（' + HOUSE_STATE[h.State] + '）'; }).join('、') + '</span>' : '') + '</div>' +
+            (houses.length ? '<span><span class="k">本派院舍</span> ' + houses.map(function (h) { return esc(houseLabel(h)) + '#' + h.Id + '（' + esc(houseStateLabel(h)) + '）'; }).join('、') + '</span>' : '') + '</div>' +
             schoolsHtml +
             '<details style="margin-top:2px"><summary class="sub" style="cursor:pointer">聚落词库（' + world.Lexicon.filter(function (e) { return e.SettlementId === s.Id; }).length + ' 条）</summary><div class="word-grid">' + entries + '</div></details>';
     }
 
     // ---------- 重要事件判定与弹窗 ----------
     const MAJOR_PREFIXES = ['WAR_', 'PEACE_', 'SETTLEMENT_', 'VASSAL', 'POLITY_', 'COUP', 'CULTURE_SHIFT', 'STATE_CULTURE', 'BLOCKADE', 'CANON_REVISION_RESULT', 'APPOINTMENT', 'VASSALIZED', 'ANNEX', 'REVOLT'];
+    function eventSchoolId(e) {
+        if (!e || !e.PayloadJson) return null;
+        try { const p = JSON.parse(e.PayloadJson); return p && p.schoolId != null ? p.schoolId : null; } catch (err) { return null; }
+    }
+    function isPlayerEvent(e) {
+        if (!state || !state.playerId) return false;
+        if (eventSchoolId(e) === state.playerId) return true;
+        const me = state.world && (state.world.Schools || []).filter(function (x) { return x.Id === state.playerId; })[0];
+        return !!(me && me.Name && String(e && e.Title || '').indexOf(me.Name) >= 0);
+    }
     function isMajorEvent(e) {
         const t = e.EventType || '';
         if (t === 'LEGITIMACY_GAIN') return false;
+        // v1.13：玩家参与论辩的胜负（DUEL_RESULT）在推进后的重要事件弹窗中展示；他派互斗只在事件日志里。
+        if (t === 'DUEL_RESULT') return isPlayerEvent(e);
         return MAJOR_PREFIXES.some(function (p) { return t.indexOf(p) === 0; }) || !!e.PolityId || t === 'CULTURE_SHIFT';
     }
     // 事件类型中文名（界面不显示英文枚举码；未收录的类型回落为“其他事件”）
@@ -2558,7 +2668,7 @@
         LANGUAGE_DELEGATION: '语言委托', ORTHOGRAPHY_STARTED: '正字法制定', LANGUAGE_ADMIN_STARTED: '语言行政启动', LECTURING_PERMIT_GRANTED: '讲学许可',
         LANGUAGE_CASUS_BELLI: '语言争端', LANGUAGE_ARCHIVE: '语言档案', MISTRANSLATION: '误译',
         INDEPENDENCE_WARNING: '独立预警', AUTONOMY_APPEASED: '自治安抚', AUTONOMY_INTEGRATED: '自治并入',
-        HOUSE_BUILT: '院舍落成', HOUSE_BUILDING: '院舍建造', ACTION_STARTED: '行动开始', ACTION_ENDED: '行动结束',
+        HOUSE_BUILT: '院舍落成', HOUSE_BUILDING: '院舍建造', HOUSE_UPGRADE_STARTED: '院舍扩建', HOUSE_UPGRADED: '院舍扩建完成', ACTION_STARTED: '行动开始', ACTION_ENDED: '行动结束',
         ACTION_CANCELLED: '行动取消', ACTION_INTERRUPTED: '行动中断', ACTION_WITHDRAWING: '行动撤收',
         SCHISM: '学派分裂', SCHISM_ATTEMPT: '分裂尝试', MERGE: '学派合宗',
         POLITY_RELATION: '政权态度', SUPPRESSION_LIFTED: '镇压解除', STATE_SCHOOL_ESTABLISHED: '立国家学派', STATE_SCHOOL_RENEWED: '国家学派续期', STATE_SCHOOL_LOST: '失去国家学派',
@@ -2567,14 +2677,14 @@
         PENDING_RESOLVED: '处理待办',
         TONGWEN_ADOPTION: '同文采纳', COURT_SCHOOL_FOUNDED: '宫廷学派', COMMISSION_FAILED: '委托失败',
         LOBBY_SUCCESS: '游说成功', LOBBY_FAILED: '游说失败', NEW_CONCEPT: '新概念', REVIVAL: '方言复兴',
-        MIGRATION: '迁徙', ERA: '时代更替', WORLD_GEN: '世界生成', PEACE_CLAUSE_VIOLATED: '和约条款被违反',
+        MIGRATION: '迁徙', ERA: '时代更替', WORLD_GEN: '世界生成', PEACE_CLAUSE_VIOLATED: '和约条款被违反', RANDOM_EVENT_AI: '学派见闻', AI_SCHOOL_REBORN: '学派重现',
         PRINT_WAVE: '传抄推广', BROADCAST_WAVE: '播送推广', SIEGE: '围城', BATTLE_WON: '战斗胜利', BATTLE_LOST: '战斗失败', WAR_BATTLE: '战斗', PEACE_TERMS_SIGNED: '和约附加条款'
     };
     // 引擎在个别事件描述/标题里直接输出枚举值（如 WarState.AttackerWins）；这些不是专有名词，界面一律换成中文
     const WAR_STATE_NAME = {
         Active: '进行中', AttackerWins: '进攻方胜', DefenderWins: '防守方胜',
         EndedByPeace: '和约结束', EndedByTimeout: '停战结束', EndedByAnnex: '吞并结束',
-        EndedByCapitulation: '投降结束', EndedByVassalization: '附庸化结束', EndedByExhaustion: '力竭结束'
+        EndedByCapitulation: '投降结束', EndedByVassalization: '附庸化结束', EndedByExhaustion: '力竭结束', EndedByCollapse: '政权崩溃结束'
     };
     const PEACE_CLAUSE_NAME = {
         Reparations: '赔款', Demilitarize: '非军事化', LanguageClause: '语言条款', LanguageClauseSchool: '学派条款',

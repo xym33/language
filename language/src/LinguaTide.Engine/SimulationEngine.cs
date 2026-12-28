@@ -138,6 +138,9 @@ namespace LinguaTide.Engine
                 case PlayerCommandType.BuildHouse:
                     result = actionService.BuildHouse(world, player, command.HouseType, command.SettlementId);
                     break;
+                case PlayerCommandType.UpgradeHouse:
+                    result = actionService.UpgradeHouse(world, player, command.HouseId);
+                    break;
                 case PlayerCommandType.StartAction:
                     result = actionService.StartAction(world, player, command.ActionType,
                         command.HouseId, command.PartnerHouseId);
@@ -183,12 +186,13 @@ namespace LinguaTide.Engine
             return new[] { result };
         }
 
-        /// <summary>会消耗当年行动点的“主动”命令（建舍、启动/停止行动、立说、游说、合宗、竞争）。</summary>
+        /// <summary>会消耗当年行动点的“主动”命令（建舍、扩建、启动/停止行动、立说、游说、合宗、竞争、发展、专属、争夺）。</summary>
         private static bool IsProactiveCommand(PlayerCommandType type)
         {
             switch (type)
             {
                 case PlayerCommandType.BuildHouse:
+                case PlayerCommandType.UpgradeHouse:
                 case PlayerCommandType.StartAction:
                 case PlayerCommandType.StopAction:
                 case PlayerCommandType.ReviseCanon:

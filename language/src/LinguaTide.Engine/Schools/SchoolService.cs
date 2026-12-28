@@ -24,6 +24,51 @@ namespace LinguaTide.Engine.Schools
 
         public SchoolConf Conf { get { return _conf; } }
 
+        // ---------- 院舍进阶口径（v1.13：书院 → 印坊 → 电台） ----------
+
+        /// <summary>下一级院舍类型；电台已是最高级返回 null。</summary>
+        public static HouseType? NextHouseType(HouseType type)
+        {
+            switch (type)
+            {
+                case HouseType.Academy: return HouseType.Printshop;
+                case HouseType.Printshop: return HouseType.Radio;
+                default: return null;
+            }
+        }
+
+        /// <summary>院舍当前“算作”的类型：扩建施工期内按目标类型占位/计槽（slot 从动工起预留），
+        /// 完成后 Type 已改为目标类型，两者一致。</summary>
+        public static HouseType EffectiveHouseType(House house)
+        {
+            if (house == null) return HouseType.Academy;
+            return house.UpgradeToType.HasValue ? house.UpgradeToType.Value : house.Type;
+        }
+
+        /// <summary>该聚落已占用的讲舍位数（按有效类型为书院；讲坛不占讲舍位）。</summary>
+        public int LectureSlotCount(WorldState world, int settlementId)
+        {
+            return world.Houses.Count(h => h.SettlementId == settlementId
+                && EffectiveHouseType(h) == HouseType.Academy
+                && !h.IsPulpit
+                && h.State != HouseState.Destroyed && h.State != HouseState.Underground);
+        }
+
+        /// <summary>该聚落已占用的传舍位数（按有效类型为印坊/电台）。excludeHouseId 用于扩建自身时排除自己。</summary>
+        public int MediaSlotCount(WorldState world, int settlementId, int excludeHouseId = 0)
+        {
+            return world.Houses.Count(h => h.Id != excludeHouseId && h.SettlementId == settlementId
+                && EffectiveHouseType(h) != HouseType.Academy
+                && h.State != HouseState.Destroyed && h.State != HouseState.Underground);
+        }
+
+        /// <summary>同一学派同一聚落至多 1 所主院舍（讲坛除外，Destroyed 不计）。</summary>
+        public bool HasMainHouseAt(WorldState world, int schoolId, int settlementId)
+        {
+            return world.Houses.Any(h => h.SchoolId == schoolId && h.SettlementId == settlementId
+                && !h.IsPulpit && h.State != HouseState.Destroyed);
+        }
+
         // ---------- 创建与开局 ----------
 
         public School CreatePlayerSchool(WorldState world, DoctrineCode doctrine, int startSettlementId,
@@ -78,7 +123,7 @@ namespace LinguaTide.Engine.Schools
             if (world == null) throw new ArgumentNullException(nameof(world));
             Settlement settlement = world.Settlements.FirstOrDefault(s => s.Id == startSettlementId
                 && s.Status == SettlementStatus.Active);
-            if (settlement == null) throw new InvalidOperationException("AI 起始聚落不存在");
+            if (settlement == null) throw new InvalidOperationException("学派起始聚落不存在");
             if (world.Schools.Count(s => s.Status == SchoolStatus.Active) >= _conf.MaxSchools)
                 return null;
             DoctrineDef doctrineDef = _config.Doctrines[doctrine];
@@ -228,8 +273,7 @@ namespace LinguaTide.Engine.Schools
                 bool squatted = world.Schools.Any(sch => sch.Status == SchoolStatus.Active
                     && Support(world, sch.Id, s.Id) >= 30.0);
                 if (squatted) continue;
-                if (world.Houses.Count(h => h.SettlementId == s.Id && h.Type == HouseType.Academy
-                    && h.State != HouseState.Destroyed) >= _conf.LectureSlots) continue;
+                if (LectureSlotCount(world, s.Id) >= _conf.LectureSlots) continue;
                 sid = s.Id;
                 break;
             }

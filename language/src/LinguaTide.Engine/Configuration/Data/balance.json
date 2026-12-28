@@ -117,6 +117,7 @@
     "commissionCapacityBonus": 1,
     "maxSchools": 4,
     "houseBuildYears": 3,
+    "houseUpgradeYears": 2,
     "lectureSlots": 2,
     "mediaSlots": 1,
     "housePopulationMin": 30,

@@ -147,7 +147,9 @@ namespace LinguaTide.Engine.Model
         RivalChallenge = 12,
         Develop = 13,
         Exclusive = 14,
-        Compete = 15
+        Compete = 15,
+        /// <summary>v1.13：扩建院舍（书院→印坊→电台，1 行动点，工期 school.houseUpgradeYears）。</summary>
+        UpgradeHouse = 16
     }
 
     [JsonConverter(typeof(StringEnumConverter))]

@@ -87,12 +87,24 @@ namespace LinguaTide.Engine.Tests
                 EnableAiSchools = true
             });
             School player = new SchoolService(engine.Config).GetPlayerSchool(world);
-            Assert.True(engine.ApplyPlayerCommand(world, new PlayerCommand
+            // v1.13：书院/印坊/电台渐进、同聚落同派只 1 所；本用例只验证“玩家有两所院舍”不挡 AI 触发，
+            // 不再用 BuildHouse 造第二所，直接补一所书院到另一个空讲舍位聚落。
+            int extraSite = world.Settlements
+                .Where(st => st.Status == SettlementStatus.Active && st.Id != player.StartSettlementId
+                    && world.Houses.Count(h => h.SettlementId == st.Id
+                        && h.Type == HouseType.Academy && h.State != HouseState.Destroyed
+                        && h.State != HouseState.Underground) < 2)
+                .Select(st => st.Id).First();
+            world.Houses.Add(new House
             {
-                Type = PlayerCommandType.BuildHouse,
-                HouseType = HouseType.Printshop,
-                SettlementId = player.StartSettlementId
-            })[0].Success);
+                Id = world.NextHouseId++,
+                SchoolId = player.Id,
+                SettlementId = extraSite,
+                Type = HouseType.Academy,
+                State = HouseState.Active,
+                StartYear = 0,
+                CompleteYear = 0
+            });
             engine.AdvanceYears(world, 30);
             Assert.Contains(world.Schools, s => !s.IsPlayer && s.Status == SchoolStatus.Active);
         }

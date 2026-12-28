@@ -37,7 +37,7 @@ namespace language.Services
         }
 
         public bool PersistenceAvailable { get { return Store != null; } }
-        public string PersistenceMessage { get { return Store != null ? "SQL Server" : (PersistenceError ?? "未配置数据库"); } }
+        public string PersistenceMessage { get { return Store != null ? "本机数据库" : (PersistenceError ?? "未配置数据库"); } }
 
         public IReadOnlyList<SchoolStartSite> GetStartSites(string seed, DoctrineCode doctrine)
         {
@@ -173,7 +173,7 @@ namespace language.Services
                     polityPolicies = BuildPolityPolicies(world),
                     pendingCount = world.PendingDecisions != null ? world.PendingDecisions.Count : 0,
                     persistenceAvailable = Store != null,
-                    persistenceMessage = Store != null ? "SQL Server" : (PersistenceError ?? "未配置数据库"),
+                    persistenceMessage = Store != null ? "本机数据库" : (PersistenceError ?? "未配置数据库"),
                     revisionSuggestion = revisionMeaning.HasValue
                         ? new { meaningId = revisionMeaning.Value, sourceSettlementId = revisionSource.Value }
                         : null
@@ -286,7 +286,7 @@ namespace language.Services
         {
             if (session == null) throw new ArgumentNullException(nameof(session));
             if (Store == null)
-                throw new InvalidOperationException("SQL Server 未配置: " + (PersistenceError ?? "无连接串"));
+                throw new InvalidOperationException("数据库未配置：" + (PersistenceError ?? "无连接串"));
             lock (session.SyncRoot)
             {
                 return Store.SaveSession(session.World.WorldId, session.World, "MANUAL_SAVE");
@@ -306,7 +306,7 @@ namespace language.Services
         public GameSession LoadWorldAsNewLine(string worldId)
         {
             if (Store == null)
-                throw new InvalidOperationException("SQL Server 未配置: " + (PersistenceError ?? "无连接串"));
+                throw new InvalidOperationException("数据库未配置：" + (PersistenceError ?? "无连接串"));
             if (string.IsNullOrWhiteSpace(worldId))
                 throw new ArgumentException("必须提供世界 ID", nameof(worldId));
             WorldSnapshot latest = Store.LoadLatestSnapshot(worldId);
@@ -329,7 +329,7 @@ namespace language.Services
         {
             if (current == null) throw new ArgumentNullException(nameof(current));
             if (Store == null)
-                throw new InvalidOperationException("SQL Server 未配置: " + (PersistenceError ?? "无连接串"));
+                throw new InvalidOperationException("数据库未配置：" + (PersistenceError ?? "无连接串"));
             WorldSnapshot latest;
             lock (current.SyncRoot)
             {
@@ -353,7 +353,7 @@ namespace language.Services
         {
             if (session == null) throw new ArgumentNullException(nameof(session));
             if (Store == null)
-                throw new InvalidOperationException("SQL Server 未配置: " + (PersistenceError ?? "无连接串"));
+                throw new InvalidOperationException("数据库未配置：" + (PersistenceError ?? "无连接串"));
             string trimmed = (newName ?? string.Empty).Trim();
             if (trimmed.Length == 0) throw new InvalidOperationException("请输入存档名称");
             if (trimmed.Length > 80) throw new InvalidOperationException("存档名称不能超过 80 个字符");

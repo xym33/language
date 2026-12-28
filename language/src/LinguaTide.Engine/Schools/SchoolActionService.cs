@@ -27,6 +27,7 @@ namespace LinguaTide.Engine.Schools
 
         // ---------- 建舍 ----------
 
+        /// <summary>v1.13：只可新建书院；印坊/电台必须由已有院舍扩建（UpgradeHouse），同一聚落同派只保留 1 所主院舍。</summary>
         public PlayerCommandResult BuildHouse(WorldState world, School school, HouseType type, int settlementId)
         {
             if (school == null) return PlayerCommandResult.Fail("NO_SCHOOL", "玩家学派不存在");
@@ -34,13 +35,13 @@ namespace LinguaTide.Engine.Schools
             Settlement settlement = world.Settlements.FirstOrDefault(s => s.Id == settlementId
                 && s.Status == SettlementStatus.Active);
             if (settlement == null) return PlayerCommandResult.Fail("NO_SETTLEMENT", "目标聚落不存在或已废弃");
+            if (type != HouseType.Academy)
+                return PlayerCommandResult.Fail("NEED_ACADEMY", "只能新建书院；印坊/电台需由本院舍扩建");
             if (settlement.Population < _conf.HousePopulationMin)
                 return PlayerCommandResult.Fail("POP_TOO_SMALL", "聚落人口不足 " + _conf.HousePopulationMin);
             Polity polity = world.Polities.FirstOrDefault(p => p.Id == settlement.PolityId);
             if (polity != null && _schools.IsSchoolSuppressed(world, school.Id, polity.Id))
                 return PlayerCommandResult.Fail("SUPPRESSED", "该政权已对本派宣布镇压");
-            if (type != HouseType.Academy && type != HouseType.Printshop && type != HouseType.Radio)
-                return PlayerCommandResult.Fail("BAD_HOUSE_TYPE", "未知院舍类型");
 
             bool allowed = _schools.Support(world, school.Id, settlement.Id) >= _conf.BuildMinSupport
                 || (polity != null && (_schools.HasActivePermit(world, school.Id, polity.Id)
@@ -50,33 +51,11 @@ namespace LinguaTide.Engine.Schools
             if (!allowed)
                 return PlayerCommandResult.Fail("NO_PERMISSION", "缺少该聚落建舍所需的许可、受任或支持");
 
-            // 同聚落同派同类型至多 1 所；传舍位只有 1 个，讲舍位只有 2 个。
-            if (type == HouseType.Academy)
-            {
-                if (world.Houses.Any(h => h.SchoolId == school.Id && h.SettlementId == settlement.Id
-                    && h.Type == HouseType.Academy && h.State != HouseState.Destroyed))
-                    return PlayerCommandResult.Fail("DUPLICATE_HOUSE", "同派同聚落已有书院");
-                int lectureCount = world.Houses.Count(h => h.SettlementId == settlement.Id
-                    && h.Type == HouseType.Academy && h.State != HouseState.Destroyed
-                    && h.State != HouseState.Underground && !h.IsPulpit);
-                if (lectureCount >= _conf.LectureSlots)
-                    return PlayerCommandResult.Fail("NO_LECTURE_SLOT", "讲舍位已满");
-            }
-            else
-            {
-                if (world.Houses.Any(h => h.SchoolId == school.Id && h.SettlementId == settlement.Id
-                    && (h.Type == HouseType.Printshop || h.Type == HouseType.Radio)
-                    && h.State != HouseState.Destroyed))
-                    return PlayerCommandResult.Fail("DUPLICATE_HOUSE", "同派同聚落已有传舍");
-                int mediaCount = world.Houses.Count(h => h.SettlementId == settlement.Id
-                    && (h.Type == HouseType.Printshop || h.Type == HouseType.Radio)
-                    && h.State != HouseState.Destroyed && h.State != HouseState.Underground);
-                if (mediaCount >= _conf.MediaSlots)
-                    return PlayerCommandResult.Fail("NO_MEDIA_SLOT", "传舍位已满");
-            }
-            if (type == HouseType.Radio && world.Year < Timeline.BroadcastYear)
-                return PlayerCommandResult.Fail("ERA_NOT_READY",
-                    "第 " + Timeline.BroadcastYear + " 年进入广播时代后才可建电台");
+            // 同一学派同一聚落只保留 1 所主院舍（讲坛除外）；书院/印坊/电台是渐进关系，不能并存。
+            if (_schools.HasMainHouseAt(world, school.Id, settlement.Id))
+                return PlayerCommandResult.Fail("DUPLICATE_HOUSE", "同派同聚落已有院舍（请对已有院舍扩建，而不是另建）");
+            if (_schools.LectureSlotCount(world, settlement.Id) >= _conf.LectureSlots)
+                return PlayerCommandResult.Fail("NO_LECTURE_SLOT", "讲舍位已满");
 
             int capacity = _schools.Capacity(world, school);
             if (_schools.HouseCount(world, school.Id) >= capacity * _conf.HouseSoftLimitFactor)
@@ -87,13 +66,13 @@ namespace LinguaTide.Engine.Schools
                 Id = world.NextHouseId++,
                 SchoolId = school.Id,
                 SettlementId = settlement.Id,
-                Type = type,
+                Type = HouseType.Academy,
                 State = HouseState.Building,
                 StartYear = world.Year,
                 CompleteYear = world.Year + _conf.HouseBuildYears
             };
             world.Houses.Add(house);
-            // v1.13：在建舍聚落建舍后，该聚落此前的“讲坛”效果消失（讲坛是临时的，正式院舍取而代之）。
+            // v1.13：建舍聚落此前的“讲坛”效果消失（讲坛是临时的，正式院舍取而代之）。
             foreach (var pulpit in world.Houses.Where(h => h.SchoolId == school.Id
                 && h.SettlementId == settlement.Id && h.IsPulpit && h.State != HouseState.Destroyed).ToList())
             {
@@ -101,10 +80,60 @@ namespace LinguaTide.Engine.Schools
                 pulpit.State = HouseState.Destroyed;
             }
             _schools.AddEvent(world, world.Year, "HOUSE_BUILDING",
-                school.Name + " 在 " + settlement.Name + " 兴建" + HouseTypeName(type),
+                school.Name + " 在 " + settlement.Name + " 兴建书院",
                 school.Id, settlement.Id);
             return PlayerCommandResult.Ok("HOUSE_BUILDING", "已安排建舍，预计 " +
                 _conf.HouseBuildYears + " 年建成", house.Id);
+        }
+
+        /// <summary>v1.13：扩建院舍（书院→印坊→电台）：消耗 1 行动点（引擎扣），工期 houseUpgradeYears 年（默认 2）。
+        /// 院舍须已建成、当前没有行动在跑（含退场期）；时代门槛：印坊 ≥150、电台 ≥240；
+        /// 高级院舍保留低级全部功能（行动可用性按阶梯判定，见 StartAction）。</summary>
+        public PlayerCommandResult UpgradeHouse(WorldState world, School school, int houseId)
+        {
+            if (school == null) return PlayerCommandResult.Fail("NO_SCHOOL", "玩家学派不存在");
+            if (school.Status != SchoolStatus.Active) return PlayerCommandResult.Fail("SCHOOL_INACTIVE", "学派已不在册");
+            House house = world.Houses.FirstOrDefault(h => h.Id == houseId && h.SchoolId == school.Id);
+            if (house == null) return PlayerCommandResult.Fail("NO_HOUSE", "找不到本派院舍");
+            if (house.IsPulpit) return PlayerCommandResult.Fail("PULPIT_NO_UPGRADE", "讲坛不能扩建（请先在聚落建正式书院）");
+            HouseType? next = SchoolService.NextHouseType(house.Type);
+            if (!next.HasValue || house.UpgradeToType.HasValue)
+                return PlayerCommandResult.Fail("MAX_HOUSE_TIER", "电台已是最高级院舍，无法继续扩建");
+            if (house.State != HouseState.Active)
+                return PlayerCommandResult.Fail("HOUSE_UNAVAILABLE", "只有已建成的院舍可以扩建（建设中/地下/被查封/已毁不可用）");
+            Settlement settlement = world.Settlements.FirstOrDefault(s => s.Id == house.SettlementId
+                && s.Status == SettlementStatus.Active);
+            if (settlement == null) return PlayerCommandResult.Fail("NO_SETTLEMENT", "院舍所在聚落已废弃");
+            Polity polity = world.Polities.FirstOrDefault(p => p.Id == settlement.PolityId);
+            if (polity != null && _schools.IsSchoolSuppressed(world, school.Id, polity.Id))
+                return PlayerCommandResult.Fail("SUPPRESSED", "该政权已对本派宣布镇压");
+            if (next.Value == HouseType.Printshop && world.Year < Timeline.PrintYear)
+                return PlayerCommandResult.Fail("ERA_NOT_READY",
+                    "第 " + Timeline.PrintYear + " 年进入印刷时代后才可扩建印坊");
+            if (next.Value == HouseType.Radio && world.Year < Timeline.BroadcastYear)
+                return PlayerCommandResult.Fail("ERA_NOT_READY",
+                    "第 " + Timeline.BroadcastYear + " 年进入广播时代后才可扩建电台");
+            if (world.SchoolActions.Any(a => (a.HouseId == house.Id
+                    || (a.PartnerHouseId.HasValue && a.PartnerHouseId.Value == house.Id))
+                && (a.State == SchoolActionState.Queued || a.State == SchoolActionState.Active
+                    || a.State == SchoolActionState.Withdrawing)))
+                return PlayerCommandResult.Fail("HOUSE_BUSY", "院舍仍在承载行动（含退场期），请先停止并等退场结束再扩建");
+            if (next.Value != HouseType.Academy
+                && _schools.MediaSlotCount(world, house.SettlementId, house.Id) >= _conf.MediaSlots)
+                return PlayerCommandResult.Fail("NO_MEDIA_SLOT", "该聚落传舍位已满");
+
+            HouseType from = house.Type;
+            house.State = HouseState.Building;
+            house.StartYear = world.Year;
+            house.CompleteYear = world.Year + _conf.HouseUpgradeYears;
+            house.UpgradeToType = next.Value;
+            _schools.AddEvent(world, world.Year, "HOUSE_UPGRADE_STARTED",
+                school.Name + " 在 " + settlement.Name + " 将" + HouseTypeName(from) + "扩建为" + HouseTypeName(next.Value)
+                + "（" + _conf.HouseUpgradeYears + " 年）",
+                school.Id, settlement.Id);
+            return PlayerCommandResult.Ok("HOUSE_UPGRADING",
+                "已开始扩建：" + HouseTypeName(from) + " → " + HouseTypeName(next.Value) + "，预计 "
+                + _conf.HouseUpgradeYears + " 年完成（第 " + house.CompleteYear + " 年）", house.Id);
         }
 
         // ---------- 行动启停 ----------
@@ -123,14 +152,13 @@ namespace LinguaTide.Engine.Schools
                     || a.State == SchoolActionState.Withdrawing)))
                 return PlayerCommandResult.Fail("HOUSE_BUSY", "该院舍已承载行动");
 
-            if (type == SchoolActionType.Print && house.Type != HouseType.Printshop)
-                return PlayerCommandResult.Fail("WRONG_HOUSE", "传抄需要印坊");
+            // v1.13 渐进院舍：书院 → 印坊 → 电台，高级保留低级全部功能。
+            // 讲学/逆化/保育/通译：任意已建成的主院舍（书院/印坊/电台）均可；
+            // 传抄：印坊或电台；播送：仅电台。讲坛只能讲学（顺化/逆化）。
+            if (type == SchoolActionType.Print && house.Type == HouseType.Academy)
+                return PlayerCommandResult.Fail("WRONG_HOUSE", "传抄需要印坊（书院可扩建为印坊）");
             if (type == SchoolActionType.Broadcast && house.Type != HouseType.Radio)
-                return PlayerCommandResult.Fail("WRONG_HOUSE", "播送需要电台");
-            if (type != SchoolActionType.Print && type != SchoolActionType.Broadcast
-                && house.Type != HouseType.Academy)
-                return PlayerCommandResult.Fail("WRONG_HOUSE", "讲学/保育/通译需要书院");
-            // v1.13：讲坛只能讲学（顺化/逆化），不能保育或通译。
+                return PlayerCommandResult.Fail("WRONG_HOUSE", "播送需要电台（印坊可扩建为电台）");
             if (house.IsPulpit && type != SchoolActionType.TongWenLecture
                 && type != SchoolActionType.ReverseLecture)
                 return PlayerCommandResult.Fail("PULPIT_LECTURE_ONLY", "讲坛只能用来讲学（顺化/逆化）");
@@ -140,8 +168,8 @@ namespace LinguaTide.Engine.Schools
             {
                 partner = world.Houses.FirstOrDefault(h => h.Id == partnerHouseId
                     && h.SchoolId == school.Id);
-                if (partner == null || partner.Type != HouseType.Academy || partner.State != HouseState.Active)
-                    return PlayerCommandResult.Fail("NO_PARTNER", "通译需要另一端已建成的本派书院");
+                if (partner == null || partner.IsPulpit || partner.State != HouseState.Active)
+                    return PlayerCommandResult.Fail("NO_PARTNER", "通译需要另一端已建成的本派院舍（书院/印坊/电台，讲坛不可）");
                 if (partner.SettlementId == house.SettlementId)
                     return PlayerCommandResult.Fail("SAME_ENDPOINT", "通译两端不能是同一聚落");
                 if (world.SchoolActions.Any(a => (a.HouseId == partner.Id || a.PartnerHouseId == partner.Id)
@@ -178,7 +206,7 @@ namespace LinguaTide.Engine.Schools
                 StartYear = world.Year
             };
             world.SchoolActions.Add(action);
-            return PlayerCommandResult.Ok("ACTION_QUEUED", "行动已安排，将在下一个 tick 生效", action.Id);
+            return PlayerCommandResult.Ok("ACTION_QUEUED", "行动已安排，将在下一年度结算时生效", action.Id);
         }
 
         public PlayerCommandResult StopAction(WorldState world, School school, int actionId)
@@ -216,9 +244,22 @@ namespace LinguaTide.Engine.Schools
                 if (house.State == HouseState.Building && house.CompleteYear <= year)
                 {
                     house.State = HouseState.Active;
-                    _schools.AddEvent(world, year, "HOUSE_BUILT",
-                        SchoolN(world, house.SchoolId) + " 的" + HouseTypeName(house.Type) + "建成",
-                        house.SchoolId, house.SettlementId);
+                    if (house.UpgradeToType.HasValue)
+                    {
+                        // v1.13：扩建完成（书院→印坊 / 印坊→电台）；Type 变为目标类型，保留低级全部功能。
+                        HouseType from = house.Type;
+                        house.Type = house.UpgradeToType.Value;
+                        house.UpgradeToType = null;
+                        _schools.AddEvent(world, year, "HOUSE_UPGRADED",
+                            SchoolN(world, house.SchoolId) + " 的" + HouseTypeName(from) + "扩建为" + HouseTypeName(house.Type),
+                            house.SchoolId, house.SettlementId);
+                    }
+                    else
+                    {
+                        _schools.AddEvent(world, year, "HOUSE_BUILT",
+                            SchoolN(world, house.SchoolId) + " 的" + HouseTypeName(house.Type) + "建成",
+                            house.SchoolId, house.SettlementId);
+                    }
                 }
             }
 

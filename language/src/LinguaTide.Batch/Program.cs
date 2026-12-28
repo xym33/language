@@ -508,12 +508,8 @@ namespace LinguaTide.Batch
                 ActionType = SchoolActionType.TongWenLecture,
                 HouseId = initial.Id
             });
-            ApplyBot(engine, world, new PlayerCommand
-            {
-                Type = PlayerCommandType.BuildHouse,
-                HouseType = HouseType.Printshop,
-                SettlementId = site.SettlementId
-            });
+            // v1.13：书院/印坊/电台为渐进关系，同聚落同派只保留 1 所；开局书院不能在原地再建印坊
+            // （需第 150 年后通过 UpgradeHouse 扩建），此处不再插建印坊。
 
             int firstStop = Math.Min(20, years);
             engine.AdvanceYears(world, firstStop);
@@ -1049,12 +1045,12 @@ namespace LinguaTide.Batch
                 }
                 foreach (var pe in world.Events.Where(e => e.EventType == "POLICY_ENACTED"))
                 {
-                    // v1.13：Description 改为“CODE：说明”，用前缀匹配代码
+                    // v1.13：Description 改为“中文国策名：说明”，用中文名前缀匹配（界面不显示英文代码）
                     string pcode = pe.Description ?? "";
-                    if (pcode.StartsWith("RITUAL", StringComparison.Ordinal)) policyRitual++;
-                    else if (pcode.StartsWith("RELIEF", StringComparison.Ordinal)) policyRelief++;
-                    else if (pcode.StartsWith("REARM", StringComparison.Ordinal)) policyRearm++;
-                    else if (pcode.StartsWith("REFORM", StringComparison.Ordinal)) policyReform++;
+                    if (pcode.StartsWith("国典巡狩", StringComparison.Ordinal)) policyRitual++;
+                    else if (pcode.StartsWith("轻徭薄赋", StringComparison.Ordinal)) policyRelief++;
+                    else if (pcode.StartsWith("整军经武", StringComparison.Ordinal)) policyRearm++;
+                    else if (pcode.StartsWith("整饬吏治", StringComparison.Ordinal)) policyReform++;
                 }
                 foreach (var ge in world.Events.Where(e => e.EventType == "LEGITIMACY_GAIN"))
                 {

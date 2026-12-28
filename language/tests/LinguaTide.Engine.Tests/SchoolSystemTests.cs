@@ -101,21 +101,37 @@ namespace LinguaTide.Engine.Tests
             int start = player.StartSettlementId;
             Assert.Equal(0, service.UsedCapacity(world, player.Id));
 
-            PlayerCommandResult build = Command(world, new PlayerCommand
+            // v1.13：直接建印坊/电台被拒——只能新建书院，再扩建升级。
+            PlayerCommandResult directPrint = Command(world, new PlayerCommand
             {
                 Type = PlayerCommandType.BuildHouse,
                 HouseType = HouseType.Printshop,
                 SettlementId = start
             });
+            Assert.False(directPrint.Success);
+            Assert.Equal("NEED_ACADEMY", directPrint.Code);
+
+            // 先拆掉开局书院，才能在同一聚落新建书院（同派同聚落只保留 1 所主院舍）。
+            House initial = FirstHouse(world, player.Id);
+            initial.State = HouseState.Destroyed;
+            PlayerCommandResult build = Command(world, new PlayerCommand
+            {
+                Type = PlayerCommandType.BuildHouse,
+                HouseType = HouseType.Academy,
+                SettlementId = start
+            });
             Assert.True(build.Success, build.Message);
-            Assert.Equal(HouseState.Building, world.Houses.Last().State);
-            Assert.Equal(3, world.Houses.Last().CompleteYear - world.Houses.Last().StartYear);
+            int builtId = build.EntityId.Value;
+            House built = world.Houses.First(h => h.Id == builtId);
+            Assert.Equal(HouseType.Academy, built.Type);
+            Assert.Equal(HouseState.Building, built.State);
+            Assert.Equal(3, built.CompleteYear - built.StartYear);
             Assert.Equal(0, service.UsedCapacity(world, player.Id));
 
             PlayerCommandResult duplicate = Command(world, new PlayerCommand
             {
                 Type = PlayerCommandType.BuildHouse,
-                HouseType = HouseType.Printshop,
+                HouseType = HouseType.Academy,
                 SettlementId = start
             });
             Assert.False(duplicate.Success);
@@ -131,8 +147,7 @@ namespace LinguaTide.Engine.Tests
             Assert.False(elsewhere.Success);
 
             Engine.AdvanceYears(world, 3);
-            Assert.All(world.Houses.Where(h => h.SchoolId == player.Id),
-                h => Assert.Equal(HouseState.Active, h.State));
+            Assert.Equal(HouseState.Active, world.Houses.First(h => h.Id == builtId).State);
         }
 
         [Fact]
@@ -184,28 +199,49 @@ namespace LinguaTide.Engine.Tests
         }
 
         [Fact]
-        public void Printshop_BuildsThenPrintsCanonForms()
+        public void Printshop_UpgradesFromAcademy_ThenPrintsCanonForms()
         {
             var world = NewPlayerWorld("p4-print", DoctrineCode.TongWen);
             var service = new SchoolService(Engine.Config);
             School player = service.GetPlayerSchool(world);
-            Engine.AdvanceYears(world, 30);
-            PlayerCommandResult build = Command(world, new PlayerCommand
+            House academy = FirstHouse(world, player.Id);
+            // 书院不能直接传抄（只能先扩建为印坊）。
+            PlayerCommandResult wrong = Command(world, new PlayerCommand
             {
-                Type = PlayerCommandType.BuildHouse,
-                HouseType = HouseType.Printshop,
-                SettlementId = player.StartSettlementId
+                Type = PlayerCommandType.StartAction,
+                ActionType = SchoolActionType.Print,
+                HouseId = academy.Id
             });
-            Assert.True(build.Success, build.Message);
-            Engine.AdvanceYears(world, 3);
-            House printshop = world.Houses.First(h => h.SchoolId == player.Id
-                && h.Type == HouseType.Printshop);
-            Assert.Equal(HouseState.Active, printshop.State);
+            Assert.False(wrong.Success);
+            Assert.Equal("WRONG_HOUSE", wrong.Code);
+            // v1.13：印坊只能在第 150 年（印刷时代）后由书院扩建；工期 2 年。
+            world.Year = 149;
+            PlayerCommandResult early = Command(world, new PlayerCommand
+            {
+                Type = PlayerCommandType.UpgradeHouse,
+                HouseId = academy.Id
+            });
+            Assert.False(early.Success);
+            Assert.Equal("ERA_NOT_READY", early.Code);
+            world.Year = 150;
+            PlayerCommandResult upgrade = Command(world, new PlayerCommand
+            {
+                Type = PlayerCommandType.UpgradeHouse,
+                HouseId = academy.Id
+            });
+            Assert.True(upgrade.Success, upgrade.Message);
+            Assert.Equal(HouseState.Building, academy.State);
+            Assert.Equal(HouseType.Printshop, academy.UpgradeToType);
+            Assert.Equal(2, academy.CompleteYear - academy.StartYear);
+            Engine.AdvanceYears(world, 2);
+            Assert.Equal(HouseState.Active, academy.State);
+            Assert.Equal(HouseType.Printshop, academy.Type);
+            Assert.Null(academy.UpgradeToType);
             PlayerCommandResult start = Command(world, new PlayerCommand
             {
                 Type = PlayerCommandType.StartAction,
                 ActionType = SchoolActionType.Print,
-                HouseId = printshop.Id
+                HouseId = academy.Id
             });
             Assert.True(start.Success, start.Message);
             Engine.AdvanceYears(world, 6);
@@ -592,8 +628,12 @@ namespace LinguaTide.Engine.Tests
             Assert.Equal(SchoolStatus.Historical, other.Status);
             // v1.13：被并方在院舍自动名望期间多 3 年 ×0.05 → 15.15
             Assert.True(other.Standing >= 15.0 && other.Standing <= 15.3, "standing=" + other.Standing);
-            Assert.Equal(housesBefore, world.Houses.Count(h => h.SchoolId == player.Id
+            // v1.13 渐进院舍：合宗后同一聚落同派只保留 1 所主院舍（保留台阶更高的那所），不再并存两所。
+            Assert.True(housesBefore >= 2, "housesBefore=" + housesBefore);
+            Assert.Equal(1, world.Houses.Count(h => h.SchoolId == player.Id
                 && h.State != HouseState.Destroyed));
+            Assert.Equal(HouseType.Printshop, world.Houses.Single(h => h.SchoolId == player.Id
+                && h.State != HouseState.Destroyed).Type);
             Assert.Equal(0.0, service.Support(world, other.Id, other.StartSettlementId), 9);
             Assert.Contains(world.Events, e => e.EventType == "MERGE");
         }
@@ -710,11 +750,12 @@ namespace LinguaTide.Engine.Tests
             School player = service.GetPlayerSchool(world);
             Assert.Equal(2, world.ActionPoints);
 
+            // v1.13：用“扩建书院→印坊”（第 150 年后）作为主动命令验证扣 1 行动点。
+            world.Year = 150;
             PlayerCommandResult build = Command(world, new PlayerCommand
             {
-                Type = PlayerCommandType.BuildHouse,
-                HouseType = HouseType.Printshop,
-                SettlementId = player.StartSettlementId
+                Type = PlayerCommandType.UpgradeHouse,
+                HouseId = FirstHouse(world, player.Id).Id
             });
             Assert.True(build.Success, build.Message);
             Assert.Equal(1, world.ActionPoints);
@@ -736,7 +777,7 @@ namespace LinguaTide.Engine.Tests
                 Type = PlayerCommandType.SkipYear
             }).First();
             Assert.True(skip.Success, skip.Message);
-            Assert.Equal(1, world.Year);
+            Assert.Equal(151, world.Year);
             Assert.Equal(2, world.ActionPoints);
         }
 
@@ -901,6 +942,14 @@ namespace LinguaTide.Engine.Tests
             var d = world.PendingDecisions.Single(x => x.Type == "RIVAL_CHALLENGE_OUT");
             Assert.Equal(world.Year + 1, d.EffectiveYear);
 
+            // 挑战说明不出现“石头剪刀布”和英文域名的旧写法，只用中文说明相克关系。
+            Assert.DoesNotContain("石头剪刀布", d.Description ?? "");
+            Assert.DoesNotContain("Lexicon", d.Description ?? "");
+            Assert.All(d.Options, o => Assert.DoesNotContain("石剪刀布", o.Hint ?? ""));
+            Assert.All(d.Options, o => Assert.DoesNotContain("Lexicon", o.Hint ?? ""));
+            Assert.All(d.Options, o => Assert.DoesNotContain("Canon", o.Hint ?? ""));
+            Assert.All(d.Options, o => Assert.DoesNotContain("Rite", o.Hint ?? ""));
+
             PlayerCommandResult pick = pending.Resolve(world, player, d.Id, "Field:Canon");
             Assert.True(pick.Success, pick.Message);
             Assert.Equal("Canon", d.PlayerField);
@@ -910,6 +959,12 @@ namespace LinguaTide.Engine.Tests
             int before = world.Events.Count(e => e.EventType == "DUEL_RESULT");
             Engine.AdvanceYears(world, 1);
             Assert.Contains(world.Events, e => e.EventType == "DUEL_RESULT");
+            // 玩家参与的论辩结果事件带本派 schoolId（前端据此在推进后的重要事件弹窗中显示胜负）
+            var duelEvent = world.Events.Last(e => e.EventType == "DUEL_RESULT");
+            Assert.Contains("\"schoolId\":" + player.Id, duelEvent.PayloadJson ?? "");
+            // 推进后的“与玩家有关的变化”里也要有论辩胜负（胜负/平局之一）
+            Assert.Contains(world.LastChangeNotices, n => n.Kind == "DUEL"
+                && n.Title != null && (n.Title.Contains("论辩胜利") || n.Title.Contains("论辩失利") || n.Title.Contains("论辩平局")));
             Assert.DoesNotContain(world.PendingDecisions, x => x.Id == d.Id);
         }
 
@@ -1407,6 +1462,165 @@ namespace LinguaTide.Engine.Tests
             Assert.True(schools.Support(world, player.Id, start.Id) >= before, "支持效果应生效");
             Engine.AdvanceYears(world, 3);
             Assert.DoesNotContain(world.ExclusiveEffects, e => e.Kind == ExclusiveEffectService.SupportBonus);
+        }
+
+        // ---------- v1.13：书院 → 印坊 → 电台（渐进/扩建 2 年/高级保留低级功能） ----------
+
+        [Fact]
+        public void UpgradeHouse_ProgressiveChain_TwoYears_AndRetainsLowerFunctions()
+        {
+            var world = NewPlayerWorld("v113-upgrade-chain", DoctrineCode.TongWen);
+            var service = new SchoolService(Engine.Config);
+            School player = service.GetPlayerSchool(world);
+            House house = FirstHouse(world, player.Id);
+            Assert.Equal(HouseType.Academy, house.Type);
+
+            // 149 年（文字时代）不能扩建印坊；150 年（印刷时代）可以。
+            world.Year = 149;
+            PlayerCommandResult early = Command(world, new PlayerCommand
+            {
+                Type = PlayerCommandType.UpgradeHouse, HouseId = house.Id
+            });
+            Assert.False(early.Success);
+            Assert.Equal("ERA_NOT_READY", early.Code);
+            world.Year = 150;
+            PlayerCommandResult toPrint = Command(world, new PlayerCommand
+            {
+                Type = PlayerCommandType.UpgradeHouse, HouseId = house.Id
+            });
+            Assert.True(toPrint.Success, toPrint.Message);
+            Assert.Equal(1, world.ActionPoints); // 消耗 1 行动点
+            Assert.Equal(HouseState.Building, house.State);
+            Assert.Equal(HouseType.Academy, house.Type); // 施工期间仍记原类型
+            Assert.Equal(HouseType.Printshop, house.UpgradeToType);
+            Assert.Equal(2, house.CompleteYear - house.StartYear); // 升级工期 2 年
+            // 施工期间院舍不可用
+            PlayerCommandResult during = Command(world, new PlayerCommand
+            {
+                Type = PlayerCommandType.StartAction, ActionType = SchoolActionType.TongWenLecture, HouseId = house.Id
+            });
+            Assert.False(during.Success);
+            Assert.Equal("HOUSE_UNAVAILABLE", during.Code);
+
+            Engine.AdvanceYears(world, 2);
+            Assert.Equal(HouseState.Active, house.State);
+            Assert.Equal(HouseType.Printshop, house.Type);
+            Assert.Null(house.UpgradeToType);
+            // 印坊保留书院功能：可传抄、也可讲学/保育（一院舍同时只能跑一个行动）。
+            PlayerCommandResult print = Command(world, new PlayerCommand
+            {
+                Type = PlayerCommandType.StartAction, ActionType = SchoolActionType.Print, HouseId = house.Id
+            });
+            Assert.True(print.Success, print.Message);
+            world.SchoolActions.Last().State = SchoolActionState.Ended;
+            PlayerCommandResult lecture = Command(world, new PlayerCommand
+            {
+                Type = PlayerCommandType.StartAction, ActionType = SchoolActionType.Conserve, HouseId = house.Id
+            });
+            Assert.True(lecture.Success, lecture.Message);
+            world.SchoolActions.Last().State = SchoolActionState.Ended;
+
+            // 印坊 → 电台同样卡第 240 年（广播时代）与 2 年工期。
+            world.Year = 239;
+            PlayerCommandResult earlyRadio = Command(world, new PlayerCommand
+            {
+                Type = PlayerCommandType.UpgradeHouse, HouseId = house.Id
+            });
+            Assert.False(earlyRadio.Success);
+            Assert.Equal("ERA_NOT_READY", earlyRadio.Code);
+            world.Year = 240;
+            PlayerCommandResult toRadio = Command(world, new PlayerCommand
+            {
+                Type = PlayerCommandType.UpgradeHouse, HouseId = house.Id
+            });
+            Assert.True(toRadio.Success, toRadio.Message);
+            Assert.Equal(HouseType.Radio, house.UpgradeToType);
+            Engine.AdvanceYears(world, 2);
+            Assert.Equal(HouseType.Radio, house.Type);
+            // 电台保留低级功能：播送、传抄、讲学/保育。
+            PlayerCommandResult broadcast = Command(world, new PlayerCommand
+            {
+                Type = PlayerCommandType.StartAction, ActionType = SchoolActionType.Broadcast, HouseId = house.Id
+            });
+            Assert.True(broadcast.Success, broadcast.Message);
+            world.SchoolActions.Last().State = SchoolActionState.Ended;
+            PlayerCommandResult printOnRadio = Command(world, new PlayerCommand
+            {
+                Type = PlayerCommandType.StartAction, ActionType = SchoolActionType.Print, HouseId = house.Id
+            });
+            Assert.True(printOnRadio.Success, printOnRadio.Message);
+            world.SchoolActions.Last().State = SchoolActionState.Ended;
+            PlayerCommandResult conserveOnRadio = Command(world, new PlayerCommand
+            {
+                Type = PlayerCommandType.StartAction, ActionType = SchoolActionType.Conserve, HouseId = house.Id
+            });
+            Assert.True(conserveOnRadio.Success, conserveOnRadio.Message);
+            world.SchoolActions.Last().State = SchoolActionState.Ended;
+
+            // 电台已是最高级，不能再扩建。
+            PlayerCommandResult max = Command(world, new PlayerCommand
+            {
+                Type = PlayerCommandType.UpgradeHouse, HouseId = house.Id
+            });
+            Assert.False(max.Success);
+            Assert.Equal("MAX_HOUSE_TIER", max.Code);
+            // 同派同聚落已有院舍：不能在同聚落再建一所书院（渐进关系，不可并存）。
+            PlayerCommandResult second = Command(world, new PlayerCommand
+            {
+                Type = PlayerCommandType.BuildHouse, HouseType = HouseType.Academy, SettlementId = house.SettlementId
+            });
+            Assert.False(second.Success);
+            Assert.Equal("DUPLICATE_HOUSE", second.Code);
+        }
+
+        [Fact]
+        public void UpgradeHouse_RequiresFreeHouse_AndEmptyMediaSlot()
+        {
+            // 院舍正在跑行动 → 不能扩建
+            var busyWorld = NewPlayerWorld("v113-upgrade-busy", DoctrineCode.TongWen);
+            var busyService = new SchoolService(Engine.Config);
+            School busyPlayer = busyService.GetPlayerSchool(busyWorld);
+            House busyHouse = FirstHouse(busyWorld, busyPlayer.Id);
+            busyWorld.Year = 150;
+            PlayerCommandResult startLecture = Command(busyWorld, new PlayerCommand
+            {
+                Type = PlayerCommandType.StartAction, ActionType = SchoolActionType.TongWenLecture, HouseId = busyHouse.Id
+            });
+            Assert.True(startLecture.Success, startLecture.Message);
+            Engine.AdvanceYears(busyWorld, 1);
+            PlayerCommandResult busy = Command(busyWorld, new PlayerCommand
+            {
+                Type = PlayerCommandType.UpgradeHouse, HouseId = busyHouse.Id
+            });
+            Assert.False(busy.Success);
+            Assert.Equal("HOUSE_BUSY", busy.Code);
+            Assert.Null(busyHouse.UpgradeToType);
+
+            // 该聚落传舍位已被他派印坊占用 → 不能扩建
+            var slotWorld = NewPlayerWorld("v113-upgrade-slot", DoctrineCode.TongWen);
+            var slotService = new SchoolService(Engine.Config);
+            School slotPlayer = slotService.GetPlayerSchool(slotWorld);
+            House slotHouse = FirstHouse(slotWorld, slotPlayer.Id);
+            School rival = slotService.CreateAiSchool(slotWorld, DoctrineCode.BaoYu, slotPlayer.StartSettlementId, "占位派");
+            Assert.NotNull(rival);
+            slotWorld.Houses.Add(new House
+            {
+                Id = slotWorld.NextHouseId++,
+                SchoolId = rival.Id,
+                SettlementId = slotPlayer.StartSettlementId,
+                Type = HouseType.Printshop,
+                State = HouseState.Active,
+                StartYear = 0,
+                CompleteYear = 0
+            });
+            slotWorld.Year = 150;
+            PlayerCommandResult full = Command(slotWorld, new PlayerCommand
+            {
+                Type = PlayerCommandType.UpgradeHouse, HouseId = slotHouse.Id
+            });
+            Assert.False(full.Success);
+            Assert.Equal("NO_MEDIA_SLOT", full.Code);
+            Assert.Equal(HouseState.Active, slotHouse.State);
         }
 
     }

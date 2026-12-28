@@ -47,7 +47,7 @@ namespace LinguaTide.Engine.Schools
             var resolved = new List<CanonRevisionChange>();
             foreach (var request in requests)
             {
-                if (request.MeaningId <= 0) return PlayerCommandResult.Fail("BAD_MEANING", "词义 ID 非法");
+                if (request.MeaningId <= 0) return PlayerCommandResult.Fail("BAD_MEANING", "词义编号非法");
                 if (!seen.Add(request.MeaningId))
                     return PlayerCommandResult.Fail("DUPLICATE_MEANING", "同一次立说不能重复选择同一个词");
                 if (!world.Meanings.Any(m => m.Id == request.MeaningId))
@@ -610,6 +610,7 @@ namespace LinguaTide.Engine.Schools
                 case SuppressionResponse.GoUnderground:
                     foreach (var house in houses)
                     {
+                        CancelUpgrade(house);
                         house.State = HouseState.Underground;
                         house.WarningYear = null;
                         house.PendingSeizureYear = null;
@@ -618,6 +619,7 @@ namespace LinguaTide.Engine.Schools
                 case SuppressionResponse.Martyr:
                     foreach (var house in houses)
                     {
+                        CancelUpgrade(house);
                         house.State = HouseState.Destroyed;
                         house.WarningYear = null;
                         house.PendingSeizureYear = null;
@@ -636,11 +638,14 @@ namespace LinguaTide.Engine.Schools
                 case SuppressionResponse.Exile:
                     foreach (var house in houses)
                     {
+                        CancelUpgrade(house);
                         int target = FindExileSettlement(world, school, house, polity.Id);
                         if (target > 0)
                         {
                             house.SettlementId = target;
                             house.State = HouseState.Active;
+                            house.StartYear = world.Year;
+                            house.CompleteYear = world.Year;
                             house.WarningYear = null;
                             house.PendingSeizureYear = null;
                             EndActionsOnHouses(world, new List<House> { house });
@@ -728,7 +733,56 @@ namespace LinguaTide.Engine.Schools
                     Math.Min(_conf.SupportMax, current + add));
                 _schools.AddOrSetSupport(world, low.Id, settlementId, 0);
             }
-            foreach (var house in houses) house.SchoolId = high.Id;
+            foreach (var house in houses)
+            {
+                if (house.IsPulpit)
+                {
+                    // 讲坛并入有正式院舍的一方没有意义：目标聚落已有高方主院舍时直接撤掉讲坛。
+                    bool highHasMain = world.Houses.Any(h => h.Id != house.Id && h.SchoolId == high.Id
+                        && h.SettlementId == house.SettlementId && !h.IsPulpit && h.State != HouseState.Destroyed);
+                    if (highHasMain)
+                    {
+                        house.IsPulpit = false;
+                        house.State = HouseState.Destroyed;
+                    }
+                    else
+                    {
+                        house.SchoolId = high.Id;
+                    }
+                    continue;
+                }
+                House existing = world.Houses.Where(h => h.Id != house.Id && h.SchoolId == high.Id
+                        && h.SettlementId == house.SettlementId && !h.IsPulpit && h.State != HouseState.Destroyed)
+                    .OrderByDescending(h => (int)SchoolService.EffectiveHouseType(h)).ThenBy(h => h.Id).FirstOrDefault();
+                if (existing == null)
+                {
+                    house.SchoolId = high.Id;
+                    continue;
+                }
+                // 同一聚落同派只保留 1 所主院舍：保留台阶更高的一所（同级保留高方原院舍）。
+                if ((int)SchoolService.EffectiveHouseType(house) > (int)SchoolService.EffectiveHouseType(existing))
+                {
+                    existing.State = HouseState.Destroyed;
+                    existing.UpgradeToType = null;
+                    house.SchoolId = high.Id;
+                }
+                else
+                {
+                    house.State = HouseState.Destroyed;
+                    house.UpgradeToType = null;
+                }
+            }
+            // 高方任一聚落已有正式院舍时，同聚落的讲坛作废。
+            foreach (int sid in world.Houses.Where(h => h.SchoolId == high.Id
+                && !h.IsPulpit && h.State != HouseState.Destroyed).Select(h => h.SettlementId).Distinct().ToList())
+            {
+                foreach (var pulpit in world.Houses.Where(h => h.SchoolId == high.Id
+                    && h.SettlementId == sid && h.IsPulpit && h.State != HouseState.Destroyed).ToList())
+                {
+                    pulpit.IsPulpit = false;
+                    pulpit.State = HouseState.Destroyed;
+                }
+            }
             foreach (var action in world.SchoolActions.Where(a => a.State != SchoolActionState.Ended
                 && (houseIds.Contains(a.HouseId)
                     || (a.PartnerHouseId.HasValue && houseIds.Contains(a.PartnerHouseId.Value))))
@@ -822,6 +876,13 @@ namespace LinguaTide.Engine.Schools
             }
         }
 
+        /// <summary>v1.13：扩建中若院舍被查封/转地下/毁弃/流亡搬迁，扩建中止（UpgradeToType 清空，不白送升级）。</summary>
+        private static void CancelUpgrade(House house)
+        {
+            if (house == null) return;
+            house.UpgradeToType = null;
+        }
+
         private static void EndActionsOnHouses(WorldState world, IEnumerable<House> houses)
         {
             var ids = new HashSet<int>(houses.Select(h => h.Id));
@@ -855,24 +916,13 @@ namespace LinguaTide.Engine.Schools
 
         private bool HouseSlotFree(WorldState world, School school, HouseType type, int settlementId)
         {
-            if (type == HouseType.Academy)
-            {
-                if (world.Houses.Any(h => h.SchoolId == school.Id && h.SettlementId == settlementId
-                    && h.Type == HouseType.Academy && h.State != HouseState.Destroyed))
-                    return false;
-                int count = world.Houses.Count(h => h.SettlementId == settlementId
-                    && h.Type == HouseType.Academy && h.State != HouseState.Destroyed
-                    && h.State != HouseState.Underground);
-                return count < _conf.LectureSlots;
-            }
+            // v1.13：同一学派同一聚落只保留 1 所主院舍（讲坛除外）；槽位按有效类型计（扩建中占目标槽）。
             if (world.Houses.Any(h => h.SchoolId == school.Id && h.SettlementId == settlementId
-                && (h.Type == HouseType.Printshop || h.Type == HouseType.Radio)
-                && h.State != HouseState.Destroyed))
+                && !h.IsPulpit && h.State != HouseState.Destroyed))
                 return false;
-            int media = world.Houses.Count(h => h.SettlementId == settlementId
-                && (h.Type == HouseType.Printshop || h.Type == HouseType.Radio)
-                && h.State != HouseState.Destroyed && h.State != HouseState.Underground);
-            return media < _conf.MediaSlots;
+            if (type == HouseType.Academy)
+                return _schools.LectureSlotCount(world, settlementId) < _conf.LectureSlots;
+            return _schools.MediaSlotCount(world, settlementId) < _conf.MediaSlots;
         }
 
         private static Dictionary<int, int> SettlementDistances(WorldState world, int from)

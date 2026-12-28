@@ -452,6 +452,8 @@ namespace LinguaTide.Engine.Politics
                     ? SupportInSettlement(world, action.TargetSchoolId.Value, targetSettlementId) : 0;
                 foreach (var house in houses)
                 {
+                    // v1.13：扩建中的院舍被查封 → 扩建中止，不保留 UpgradeToType。
+                    house.UpgradeToType = null;
                     house.State = HouseState.Seized;
                     house.SeizedByPolityId = action.PolityId;
                     house.SeizedYear = year;
@@ -481,7 +483,7 @@ namespace LinguaTide.Engine.Politics
                     EventType = "SCHOOL_SUPPRESSED",
                     Title = (polity != null ? polity.Name : "政权") + " 查封 " +
                         (school != null ? school.Name : "学派") + " 院舍",
-                    Description = "院舍 Seized；名望 −5；支持 −3",
+                    Description = "院舍被查封；名望 −5；支持 −3",
                     PolityId = action.PolityId,
                     SettlementId = action.TargetSettlementId
                 });
@@ -713,7 +715,7 @@ namespace LinguaTide.Engine.Politics
                 Id = world.NextEventId++,
                 Year = year,
                 EventType = "LANGUAGE_ADMIN_STARTED",
-                Title = polity.Name + " 启动语言行政：" + type,
+                Title = polity.Name + " 启动语言行政：" + LanguageActionName(type),
                 PolityId = polity.Id,
                 SettlementId = settlementId
             });
@@ -884,6 +886,51 @@ namespace LinguaTide.Engine.Politics
             }
         }
 
+        /// <summary>语言行政类型的中文名（事件标题用，避免把枚举英文直接显示给玩家）。</summary>
+        private static string LanguageActionName(PolityLanguageActionType type)
+        {
+            switch (type)
+            {
+                case PolityLanguageActionType.OfficialSchool: return "官学";
+                case PolityLanguageActionType.Orthography: return "正字法";
+                case PolityLanguageActionType.StateMedia: return "官方传播";
+                case PolityLanguageActionType.BilingualAdmin: return "双语行政";
+                case PolityLanguageActionType.Suppress: return "镇压";
+                default: return "语言行政";
+            }
+        }
+
+        private static string CulturalPolicyName(CulturalPolicy policy)
+        {
+            switch (policy)
+            {
+                case CulturalPolicy.Assimilate: return "同化";
+                case CulturalPolicy.Plural: return "多元";
+                default: return "中立";
+            }
+        }
+
+        private static string DiplomacyTypeName(string type)
+        {
+            switch (type)
+            {
+                case "ALLIANCE": return "同盟";
+                case "TRADE": return "通商";
+                case "CULTURE_PACT": return "文化协定";
+                default: return "协定";
+            }
+        }
+
+        private static string WarSideName(string side)
+        {
+            switch ((side ?? "").ToLowerInvariant())
+            {
+                case "attacker": return "进攻方";
+                case "defender": return "防守方";
+                default: return string.IsNullOrEmpty(side) ? "交战方" : side;
+            }
+        }
+
         /// <summary>v1.13：国策对兵力的倍率（取自 balance.politics.policyRearmMilitaryMul）。</summary>
         private double PolicyMilitaryMul(string code)
         {
@@ -913,7 +960,7 @@ namespace LinguaTide.Engine.Politics
                         Year = year,
                         EventType = "POLICY_EXPIRED",
                         Title = polity.Name + " 国策 " + PolicyDisplayName(polity.ActivePolicy) + " 任期届满",
-                        Description = polity.ActivePolicy,
+                        Description = PolicyDisplayName(polity.ActivePolicy),
                         PolityId = polity.Id
                     });
                     polity.ActivePolicy = "";
@@ -999,7 +1046,7 @@ namespace LinguaTide.Engine.Politics
                     Year = year,
                     EventType = "POLICY_ENACTED",
                     Title = polity.Name + " 施行国策：" + PolicyDisplayName(chosen),
-                    Description = chosen + "：" + PolicyDescription(chosen),
+                    Description = PolicyDisplayName(chosen) + "：" + PolicyDescription(chosen),
                     PolityId = polity.Id,
                     PayloadJson = "{\"policy\":\"" + chosen + "\",\"endYear\":" + polity.PolicyEndYear + "}"
                 });
@@ -1997,7 +2044,7 @@ namespace LinguaTide.Engine.Politics
                             Year = year,
                             EventType = "CULTURE_SHIFT",
                             Title = settlement.Name + " 主文化由 #" + cultureId2 + " 转为 #" + leadCulture,
-                            Description = "MIGRATION；不附带政治忠诚 +10",
+                            Description = "迁徙；不附带政治忠诚 +10",
                             PolityId = polity.Id,
                             SettlementId = settlement.Id
                         });
@@ -2157,7 +2204,7 @@ namespace LinguaTide.Engine.Politics
                     Id = world.NextEventId++,
                     Year = year,
                     EventType = "CULTURAL_POLICY",
-                    Title = polity.Name + " 文化政策改为 " + culturalPolicy,
+                    Title = polity.Name + " 文化政策改为 " + CulturalPolicyName(culturalPolicy),
                     PolityId = polity.Id
                 });
             }
@@ -3228,8 +3275,8 @@ namespace LinguaTide.Engine.Politics
             Id = world.NextEventId++,
             Year = year,
             EventType = type,
-            Title = a.Name + " 与 " + b.Name + " 缔结" + type,
-            Description = type,
+            Title = a.Name + " 与 " + b.Name + " 缔结" + DiplomacyTypeName(type),
+            Description = DiplomacyTypeName(type),
             PolityId = a.Id
         });
     }
@@ -3427,7 +3474,7 @@ namespace LinguaTide.Engine.Politics
             Year = year,
             EventType = "OVERLORD_ABANDONED",
             Title = overlord.Name + " 未援助附庸 " + vassal.Name + "（" + reason + "）",
-            Description = "附庸关系 −20；ProtectionBroken 置位，可触发无血独立与独立战争评估",
+            Description = "附庸关系 −20；宗主保护义务失效，可触发无血独立与独立战争评估",
             PolityId = overlord.Id
         });
     }
@@ -3472,7 +3519,7 @@ namespace LinguaTide.Engine.Politics
                     Year = year,
                     EventType = eventType,
                     Title = polity.Name + ((eventType == "OVERLORD_JOINED") ? " 作为宗主加入保卫附庸的战争" : " 作为附庸随宗主参战"),
-                    Description = "战争 #" + war.Id + "，阵营 " + side,
+                    Description = "战争 #" + war.Id + "，阵营 " + WarSideName(side),
                     PolityId = polityId
                 });
             }
@@ -3618,7 +3665,7 @@ namespace LinguaTide.Engine.Politics
             Year = year,
             EventType = "WAR_BATTLE",
             Title = leader.Name + (attackWins ? " 战胜 " : " 战败于 ") + otherLeader.Name + "，战争分数 " + war.WarScore.ToString("F0"),
-            Description = "主动方 " + side + "；目标聚落 #" + target.Id + "（" + target.Name + "），胜差 " + margin.ToString("P0"),
+            Description = "主动方 " + WarSideName(side) + "；目标聚落 #" + target.Id + "（" + target.Name + "），胜差 " + margin.ToString("P0"),
             PolityId = leader.Id,
             SettlementId = target.Id
         });

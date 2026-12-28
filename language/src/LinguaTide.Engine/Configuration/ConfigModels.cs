@@ -217,6 +217,8 @@ namespace LinguaTide.Engine.Configuration
         [JsonProperty("commissionCapacityBonus")] public int CommissionCapacityBonus { get; set; }
         [JsonProperty("maxSchools")] public int MaxSchools { get; set; }
         [JsonProperty("houseBuildYears")] public int HouseBuildYears { get; set; }
+        /// <summary>v1.13：院舍扩建/升级工期（年）：书院→印坊、印坊→电台。</summary>
+        [JsonProperty("houseUpgradeYears")] public int HouseUpgradeYears { get; set; }
         [JsonProperty("lectureSlots")] public int LectureSlots { get; set; }
         [JsonProperty("mediaSlots")] public int MediaSlots { get; set; }
         [JsonProperty("housePopulationMin")] public int HousePopulationMin { get; set; }
