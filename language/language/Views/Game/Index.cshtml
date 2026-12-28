@@ -77,6 +77,7 @@
         .role-head h3 { margin: 0; font-size: 18px; }
         .role-doctrine { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #efe4d1; color: #5a4a36; }
         .role-sub { color: #7b6d5b; font-size: 12px; margin: 4px 0 8px; }
+        .ap-empty-hint { margin: 4px 0 9px; padding: 7px 9px; border: 1px solid #d6a34d; border-radius: 5px; background: #fff3d8; color: #7a4c00; font-size: 12.5px; font-weight: 600; line-height: 1.5; }
         .meter { display: flex; align-items: center; gap: 8px; margin: 3px 0; font-size: 13px; }
         .meter .label { width: 58px; color: #5c4e3c; }
         .meter .bar { flex: 1; height: 8px; background: #e4d8c3; border-radius: 99px; overflow: hidden; }
@@ -210,6 +211,8 @@
         .drawer-sec-title { margin: 12px 0 4px; font-size: 14px; font-weight: bold; color: #4c3e2c; border-left: 3px solid #9b8467; padding-left: 6px; }
         .drawer-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
         .act-item { display: inline-flex; }
+        .translate-pick { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+        .translate-pick select { max-width: 220px; padding: 5px 6px; font-size: 12px; border: 1px solid #cbb892; border-radius: 4px; background: #fffaf0; color: #3a2f22; }
         .drawer-actions button { padding: 6px 11px; font-size: 13px; }
         .drawer-body button:disabled { pointer-events: none; }
         .att-card { padding: 8px 10px; margin: 6px 0; border: 1px solid #e2d5c0; border-left: 4px solid #9b8467; border-radius: 6px; background: #fbf4e6; }
@@ -424,6 +427,86 @@
             .save-list { max-height: min(38vh,320px); }
         }
     </style>
+    <style>
+        /* v1.14 教程关 */
+        .mode-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 4px; }
+        .mode-option {
+            display: flex; align-items: flex-start; gap: 8px; padding: 9px 11px; cursor: pointer;
+            color: #e9e1d3; background: rgba(255,255,255,.045);
+            border: 1px solid rgba(255,255,255,.13); border-radius: 6px; line-height: 1.35;
+        }
+        .mode-option input { margin: 3px 0 0; accent-color: #c9a268; }
+        .mode-option b { display: block; color: #f3ecdf; font-size: 13px; }
+        .mode-option small { display: block; color: #a99d8c; font-size: 11px; }
+        .mode-option:hover { background: rgba(255,255,255,.07); }
+        .mode-option.on { border-color: #c9a268; background: rgba(201,162,104,.16); box-shadow: 0 0 0 1px rgba(201,162,104,.25); }
+        .mode-hint { margin: 0 0 9px; color: #b9a98f; font-size: 12px; line-height: 1.5; }
+        .tutorial-card {
+            position: fixed; left: 18px; bottom: 18px; z-index: 550; width: min(460px, calc(100vw - 36px));
+            max-height: 58vh; overflow: auto; padding: 13px 16px 12px; color: #f5efe5;
+            background: linear-gradient(155deg, #2e2a25 0%, #1d1b18 70%);
+            border: 1px solid #b58c51; border-left: 4px solid #f0b24a; border-radius: 10px;
+            box-shadow: 0 16px 50px rgba(0,0,0,.5);
+        }
+        .tutorial-card.side-right { left: auto; right: 18px; }
+        .tutorial-head { display: flex; align-items: center; gap: 8px; margin-bottom: 3px; }
+        .tutorial-step { color: #c9a268; font-size: 11px; letter-spacing: 1px; }
+        .tutorial-step b { color: #ffe3af; font-size: 13px; }
+        .tutorial-kicker { color: #8e806b; font-size: 11px; letter-spacing: 2px; }
+        .tutorial-link {
+            margin-left: auto; padding: 2px 4px; cursor: pointer; color: #b8aa93; font-size: 12px;
+            background: transparent; border: none; text-decoration: underline dotted; text-underline-offset: 3px;
+        }
+        .tutorial-link:hover { color: #ffe1a6; background: transparent; }
+        .tutorial-card h3 { margin: 3px 0 5px; color: #fff6e5; font-size: 18px; line-height: 1.35; }
+        .tutorial-text { color: #e8dfd0; font-size: 13px; line-height: 1.7; }
+        .tutorial-text b { color: #ffd88a; }
+        .tutorial-text ul { margin: 4px 0 2px; padding-left: 18px; }
+        .tutorial-text li { margin: 2px 0; }
+        .tutorial-hint {
+            margin-top: 7px; padding: 6px 9px; color: #e2d4ba; font-size: 12px; line-height: 1.55;
+            background: rgba(255,208,122,.08); border-left: 2px solid #b88a4a; border-radius: 3px;
+        }
+        .tutorial-hint:empty { display: none; }
+        .tutorial-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+        .tutorial-action {
+            padding: 6px 12px; color: #ffe1a6; font-size: 12px; cursor: pointer;
+            background: rgba(255,255,255,.08); border: 1px solid rgba(240,178,74,.45); border-radius: 5px;
+        }
+        .tutorial-action:hover { background: rgba(255,255,255,.14); }
+        .tutorial-next {
+            margin-left: auto; padding: 7px 16px; color: #1d1510; font-size: 13px; font-weight: 600; cursor: pointer;
+            background: linear-gradient(180deg,#d2a35e,#a4753c); border: 1px solid #e0b474; border-radius: 5px;
+        }
+        .tutorial-next:disabled, .tutorial-action:disabled { opacity: .45; cursor: wait; }
+        .tutorial-target {
+            outline: 3px solid #f2b84b !important; outline-offset: 3px;
+            box-shadow: 0 0 0 5px rgba(242,184,75,.25), 0 0 26px rgba(255,190,80,.85) !important;
+            border-radius: 6px; animation: tutorialPulse 1.8s ease-in-out infinite;
+        }
+        .tutorial-target.node { filter: drop-shadow(0 0 5px #ffcc66) drop-shadow(0 0 12px #ffb13b); }
+        .tutorial-ring-svg {
+            fill: none; stroke: #ffcc66; stroke-width: 4; opacity: .95; pointer-events: none;
+            filter: drop-shadow(0 0 5px #ffb13b); animation: tutorialPulse 1.8s ease-in-out infinite;
+        }
+        @@keyframes tutorialPulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: .62; }
+        }
+        .status { pointer-events: none !important; }
+        .ap-empty-toast {
+            position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 650;
+            max-width: min(90vw, 680px); padding: 9px 18px; pointer-events: none;
+            background: #fff3d8; border: 1px solid #d6a34d; border-radius: 8px;
+            color: #7a4c00; font-size: 13px; font-weight: 600; line-height: 1.5; text-align: center;
+            box-shadow: 0 6px 24px rgba(50,36,18,.22);
+        }
+        .pending-chip { z-index: 600; }
+        @@media (max-width: 720px) {
+            .mode-pick { grid-template-columns: 1fr; }
+            .tutorial-card { left: 10px !important; right: 10px !important; bottom: 10px; width: auto; max-height: 46vh; }
+        }
+    </style>
 </head>
 <body>
 <div class="wrap">
@@ -456,6 +539,17 @@
                 <button type="button" id="btn-new-back" class="menu-back">← 返回</button>
             </div>
             <div class="menu-rules-hint">你是学派宗长，没有领土与军队；通过院舍行动、立说、游说与受任影响语言演化。世界的地形、聚落、文化与政权自行运转，政权会推行语言行政、采经典或镇压异端。游戏在第 300 年结业，并每 50 年生成章节摘要（见“档案”）。</div>
+            <div class="mode-pick" role="radiogroup" aria-label="游戏模式">
+                <label class="mode-option on" id="mode-option-normal">
+                    <input type="radio" name="game-mode" id="in-mode-normal" value="normal" checked />
+                    <span><b>普通游戏</b><small>自由选择主张与起始聚落</small></span>
+                </label>
+                <label class="mode-option" id="mode-option-tutorial">
+                    <input type="radio" name="game-mode" id="in-mode-tutorial" value="tutorial" />
+                    <span><b>教程关 · 新手上路</b><small>固定教学世界，分步高亮 + 文字提示</small></span>
+                </label>
+            </div>
+            <div id="mode-hint" class="mode-hint">普通游戏：从零开始，自由探索。</div>
             <div class="setup-grid">
                 <div class="setup-col">
                     <div class="menu-field">
@@ -569,6 +663,20 @@
                 </div>
             </div>
         </div>
+        <div id="tutorial-card" class="tutorial-card hidden" role="dialog" aria-live="polite">
+            <div class="tutorial-head">
+                <span class="tutorial-step">教程 <b id="tutorial-step-no">1</b> / <span id="tutorial-step-total">9</span></span>
+                <span class="tutorial-kicker">新手引导</span>
+                <button type="button" id="tutorial-skip" class="tutorial-link">跳过教程</button>
+            </div>
+            <h3 id="tutorial-title"></h3>
+            <div id="tutorial-text" class="tutorial-text"></div>
+            <div id="tutorial-hint" class="tutorial-hint"></div>
+            <div class="tutorial-footer">
+                <button type="button" id="tutorial-action" class="tutorial-action hidden"></button>
+                <button type="button" id="tutorial-next" class="tutorial-next">下一步</button>
+            </div>
+        </div>
     </section>
 </div>
 <!-- v1.13：行动抽屉（右侧悬浮窗口；不挡地图，可继续点地图选聚落） -->
@@ -648,6 +756,7 @@
     </div>
 </div>
 <div id="status" class="status"></div>
+<div id="ap-empty-toast" class="ap-empty-toast hidden" role="status" aria-live="polite"></div>
 <!-- v1.13：请求进行中的加载遮罩（显眼、期间不可操作） -->
 <div id="busy-overlay" class="busy-overlay hidden" role="alert" aria-live="assertive" aria-busy="true">
     <div class="busy-box">
@@ -671,10 +780,23 @@
     let lastMajorEvents = [];
     let savedWorlds = [];
     let selectedSavedWorldId = null;
+    let tutorialRuntime = null;
+    let tutorialPollTimer = null;
+    let tutorialCurrentStep = -1;
+    let tutorialEnteredStep = -1;
+    let tutorialHighlightEls = [];
 
     function $(id) { return document.getElementById(id); }
     function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
     function show(msg) { const el = $('status'); el.textContent = msg; el.classList.add('show'); clearTimeout(show._t); show._t = setTimeout(function () { el.classList.remove('show'); }, 2800); }
+    function showApEmptyToast() {
+        const el = $('ap-empty-toast');
+        if (!el) return;
+        el.textContent = '本年行动点已用完：请点右上角“跳过本年至下一年”进入下一年。';
+        el.classList.remove('hidden');
+        clearTimeout(showApEmptyToast._t);
+        showApEmptyToast._t = setTimeout(function () { el.classList.add('hidden'); }, 3600);
+    }
     function zhError(msg) {
         return String(msg || '请求失败')
             .replace(/SQL Server/g, '数据库')
@@ -746,7 +868,7 @@
         $('main-menu').classList.add('hidden');
         $('load-game-panel').classList.add('hidden');
         $('new-game-panel').classList.remove('hidden');
-        window.__newSeed = randomSeed();
+        updateModeUI();
         if (!$('in-save-name').value.trim()) $('in-save-name').value = defaultSaveName();
         if (!startSites.length) loadSites();
         updateStartButton();
@@ -807,7 +929,7 @@
             return '<button type="button" class="save-row' + (w.WorldId === selectedSavedWorldId ? ' on' : '') +
                 '" data-world-id="' + esc(w.WorldId) + '">' +
                 '<span class="save-name">' + esc(displaySaveName(w)) +
-                '<small>第 ' + w.Year + ' 年</small></span>' +
+                '<small>第 ' + w.Year + ' 年' + (w.Seed && String(w.Seed).indexOf('tutorial') === 0 ? ' · 教程关' : '') + '</small></span>' +
                 '<span class="save-date">' + esc(formatSaveDate(w.LastSavedAtUtc)) + '</span></button>';
         }).join('');
         Array.prototype.forEach.call(list.querySelectorAll('.save-row'), function (row) {
@@ -868,6 +990,471 @@
             });
     }
 
+    // ---------- v1.14 教程关 ----------
+    const TUTORIAL_SEED = 'tutorial-v1';
+    const TUTORIAL_STORAGE_PREFIX = 'linguatide.tutorial.v1.';
+
+    function isTutorialSelected() {
+        return !!($('in-mode-tutorial') && $('in-mode-tutorial').checked);
+    }
+    function updateModeUI() {
+        const tutorial = isTutorialSelected();
+        if ($('mode-option-normal')) $('mode-option-normal').classList.toggle('on', !tutorial);
+        if ($('mode-option-tutorial')) $('mode-option-tutorial').classList.toggle('on', tutorial);
+        if ($('mode-hint')) {
+            $('mode-hint').textContent = tutorial
+                ? '教程关：使用固定的教学世界。进入游戏后会高亮按钮、逐条解释数据并带你完成第一年；可随时跳过。'
+                : '普通游戏：从零开始，自由选择主张与起始聚落。';
+        }
+    }
+    function tutorialStorageKey(worldId) { return TUTORIAL_STORAGE_PREFIX + worldId; }
+    function readTutorialProgress(worldId) {
+        try {
+            const raw = localStorage.getItem(tutorialStorageKey(worldId));
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) { return null; }
+    }
+    function saveTutorialProgress() {
+        if (!tutorialRuntime) return;
+        try {
+            localStorage.setItem(tutorialStorageKey(tutorialRuntime.worldId), JSON.stringify(tutorialRuntime));
+        } catch (e) { /* 忽略隐私模式 */ }
+    }
+
+    function tutorialAnyModalOpen() {
+        return !!document.querySelector('.modal:not(.hidden)');
+    }
+    function tutorialVisibleModalCloseButton() {
+        const pairs = [
+            ['change-modal', 'btn-close-change'], ['event-popup', 'btn-close-popup'],
+            ['pending-modal', 'btn-collapse-pending'], ['events-modal', 'btn-close-events'],
+            ['archive-modal', 'btn-close-archive'], ['save-as-modal', 'btn-save-as-close']
+        ];
+        for (let i = 0; i < pairs.length; i++) {
+            const modal = $(pairs[i][0]);
+            if (modal && !modal.classList.contains('hidden')) {
+                const btn = $(pairs[i][1]);
+                if (btn) return btn;
+            }
+        }
+        return null;
+    }
+    function tutorialLectureButton() {
+        const buttons = document.querySelectorAll('#drawer-body [data-act^="TongWenLecture:"]');
+        for (let i = 0; i < buttons.length; i++) {
+            if (!buttons[i].disabled) return buttons[i];
+        }
+        return null;
+    }
+    function tutorialHasLectureAction() {
+        const p = player();
+        if (!p) return false;
+        return (state.world.SchoolActions || []).some(function (a) {
+            return a.SchoolId === p.Id && a.Type === 'TongWenLecture' &&
+                (a.State === 'Queued' || a.State === 'Active' || a.State === 'Withdrawing');
+        });
+    }
+    function tutorialStartSettlementName() {
+        const p = player();
+        const id = tutorialRuntime ? tutorialRuntime.startSettlementId : (p ? p.StartSettlementId : state.startSettlementId);
+        const s = (state.world.Settlements || []).filter(function (x) { return x.Id === id; })[0];
+        return s ? s.Name : '起始聚落';
+    }
+
+    function tutorialSteps() {
+        const startName = tutorialStartSettlementName();
+        return [
+            {
+                id: 'intro',
+                title: '欢迎，宗长',
+                text: function () {
+                    return '你是一位<b>语言学派宗长</b>：没有领土和军队，你的力量来自书院、经典、讲学与游说。' +
+                        '这个教程只做一件事：带你走完 <b>选聚落 → 看资源 → 启动讲学 → 跳过一年 → 看年度变化</b>。';
+                },
+                hint: '金色发光的是当前要点的位置。完成操作后会自动进入下一步；也可以点右上角“跳过教程”。',
+                target: function () { return document.querySelector('#game-screen .map-card'); },
+                manual: true
+            },
+            {
+                id: 'select',
+                title: '第 1 步：点选你的起始聚落',
+                text: function () {
+                    return '地图上每个圆点是一座聚落。你的书院在 <b>' + esc(startName) +
+                        '</b>，它就是金色高亮的那个圆点。请点击它，打开聚落信息。';
+                },
+                hint: '聚落是支持度、词库和院舍的最小单位。点下面按钮也可以自动选中。',
+                target: function () {
+                    return document.querySelector('#map .node[data-sid="' + tutorialRuntime.startSettlementId + '"]');
+                },
+                auto: true,
+                done: function () { return selectedSettlementId === tutorialRuntime.startSettlementId; },
+                action: {
+                    label: '帮我选中起始聚落',
+                    run: function () {
+                        if (selectedSettlementId !== tutorialRuntime.startSettlementId)
+                            selectSettlement(tutorialRuntime.startSettlementId, true);
+                    }
+                }
+            },
+            {
+                id: 'settlement',
+                title: '第 2 步：读懂聚落卡片',
+                text: function () {
+                    return '<ul>' +
+                        '<li><b>人口</b>：规模；支持人口 = 聚落人口 × 本派支持度 / 100 的总和。</li>' +
+                        '<li><b>地形 / 文化 / 政权</b>：它在哪里、属于哪个文化圈和政权。</li>' +
+                        '<li><b>政治忠诚</b>：对所属政权的效忠；<b>语言认同</b>：对本地词形的认同。</li>' +
+                        '<li><b>本派支持</b>：本派在当地的支持度（0–100）；<b>词库</b>可展开看现行词形。</li></ul>';
+                },
+                hint: '地图上点另一座聚落，可以马上切换查看它的数据。',
+                target: function () { return document.querySelector('#settlement-panel'); },
+                manual: true
+            },
+            {
+                id: 'resources',
+                title: '第 3 步：看懂你的资源',
+                text: function () {
+                    const p = player();
+                    return '<b>名望</b>影响游说与受任（当前 ' + (p ? Number(p.Standing).toFixed(1) : '—') +
+                        ' / 100）；<b>容量</b>是可同时维持的行动数（当前 ' + state.usedCapacity + ' / ' + state.capacity +
+                        '）；<b>支持人口</b>是你在各聚落的支持折算（当前 ' + Number(state.supportPopulation || 0).toFixed(1) +
+                        '）。<br/><b>每年 2 个行动点</b>：建舍、启动行动、立说、游说等各消耗 1 点；处理待办与跳过不消耗。';
+                },
+                hint: '行动点为 0 时不能再安排主动操作，只能点右上角“跳过本年至下一年”。未用行动点不会保留。',
+                target: function () {
+                    const arr = [];
+                    const sub = document.querySelector('#school-panel .role-sub');
+                    if (sub) arr.push(sub);
+                    Array.prototype.forEach.call(document.querySelectorAll('#school-panel .meter'), function (m) { arr.push(m); });
+                    return arr;
+                },
+                manual: true
+            },
+            {
+                id: 'open-actions',
+                title: '第 4 步：打开“启动行动”',
+                text: function () {
+                    return '右侧“可做之事”把行动分组。现在点击高亮的 <b>启动行动</b>：' +
+                        '它只会列出当前选中聚落里、本派院舍能做的行动。教程会把你切回起始聚落。';
+                },
+                hint: '行动都先作用于“当前选中的聚落”。按钮变灰时，把鼠标放上去能看到不可用原因。',
+                target: function () { return document.querySelector('#school-panel [data-open-group="startaction"]'); },
+                auto: true,
+                done: function () { return drawerGroup === 'startaction' && !$('action-drawer').classList.contains('hidden'); },
+                action: {
+                    label: '帮我打开“启动行动”',
+                    run: function () { if (drawerGroup !== 'startaction') openDrawer('startaction'); }
+                }
+            },
+            {
+                id: 'lecture',
+                title: '第 5 步：启动一次顺化讲学',
+                text: function () {
+                    return '在右侧行动抽屉里点击 <b>顺化讲学（书院）</b>。它每年把本地词形往本派经典范本推近，' +
+                        '增加本派支持，同时占用 1 格容量、消耗 1 行动点。把鼠标悬停在按钮上可看完整说明。';
+                },
+                hint: '顺化讲学：语言认同 −0.8/年，本派支持 +1.5×地形适配/年，并逐词改向你的范本。',
+                target: function () { return tutorialLectureButton() || document.querySelector('#drawer-body'); },
+                auto: true,
+                done: function () { return tutorialHasLectureAction(); },
+                action: {
+                    label: '启动顺化讲学',
+                    run: function () {
+                        const b = tutorialLectureButton();
+                        if (b) b.click();
+                        else show('没有找到可用的顺化讲学按钮');
+                    }
+                }
+            },
+            {
+                id: 'skip',
+                title: '第 6 步：结束本年',
+                text: function () {
+                    return '每年有 2 个行动点，你刚用了 1 点，还剩 1 点。<b>跳过本年至下一年</b>会让时间前进一年；' +
+                        '未用行动点不会保留。已经安排的讲学会在下一年生效并开始结算。';
+                },
+                hint: '之后熟悉了，可以一次做满 2 件事，再点“跳过本年至下一年”。',
+                target: function () { return document.querySelector('[data-action="skip"]'); },
+                auto: true,
+                onEnter: function () { if (drawerGroup) closeDrawer(); },
+                done: function () { return state.year > tutorialRuntime.startYear; },
+                action: { label: '跳过本年至下一年', run: function () { skipYear(); } }
+            },
+            {
+                id: 'review',
+                title: '第 7 步：阅读年度变化',
+                text: function () {
+                    return '时间已到第 ' + state.year + ' 年。每年结束时，支持度、名望、容量等变化会先显示在弹窗里，' +
+                        '重要事件会单独提示；请先读完并关闭或收起所有弹窗。';
+                },
+                hint: '弹窗可能逐层出现，全部关闭后才能继续。如果是“必须处理的事件”，要按提示选择选项后才能继续推进时间。',
+                target: function () { return tutorialVisibleModalCloseButton() || document.querySelector('#top-year'); },
+                manual: true,
+                canProceed: function () { return !tutorialAnyModalOpen() && pendingBlockers().length === 0; },
+                action: {
+                    label: '关闭当前弹窗',
+                    visible: function () { return !!tutorialVisibleModalCloseButton(); },
+                    run: function () { const b = tutorialVisibleModalCloseButton(); if (b) b.click(); }
+                }
+            },
+            {
+                id: 'finish',
+                title: '教程完成 · 你已迈出第一步',
+                text: function () {
+                    return '你走完了一个完整回合：<b>选聚落 → 看资源 → 启动顺化讲学 → 跳过本年 → 看年度变化</b>。' +
+                        '接下来可以自己试试建第二所院舍、立说或游说；名望达到 30 后可以立说。';
+                },
+                hint: '遇到右下角红色“待处理事件”条，点“展开”处理后再推进。顶部“档案”和“事件日志”可以随时查看世界。',
+                target: function () { return document.querySelector('#school-panel [data-open-group="all"]'); },
+                manual: true,
+                final: true
+            }
+        ];
+    }
+
+    function tutorialResolveTargets(step) {
+        let value = step.target;
+        if (typeof value === 'function') value = value();
+        const out = [];
+        function push(v) {
+            if (!v) return;
+            if (typeof v === 'string') {
+                Array.prototype.forEach.call(document.querySelectorAll(v), push);
+                return;
+            }
+            if (v.nodeType) { out.push(v); return; }
+            if (typeof v.length === 'number') {
+                for (let i = 0; i < v.length; i++) push(v[i]);
+            }
+        }
+        push(value);
+        return out.filter(function (el) {
+            return el && el.isConnected && el.getClientRects().length > 0;
+        });
+    }
+
+    function tutorialClearHighlight() {
+        tutorialHighlightEls.forEach(function (el) {
+            if (el && el.classList) el.classList.remove('tutorial-target');
+        });
+        tutorialHighlightEls = [];
+        Array.prototype.forEach.call(document.querySelectorAll('.tutorial-ring-svg'), function (r) { r.remove(); });
+    }
+
+    function tutorialScrollTo(target) {
+        if (!target || (target.closest && target.closest('svg'))) return;
+        try { target.scrollIntoView({ block: 'center', inline: 'nearest' }); } catch (e) { }
+    }
+
+    function tutorialPlaceCard(target) {
+        const card = $('tutorial-card');
+        if (!card || !target) return;
+        const r = target.getBoundingClientRect();
+        const onRight = (r.left + r.width / 2) < window.innerWidth / 2;
+        card.classList.toggle('side-right', onRight);
+    }
+
+    function tutorialApplyHighlight(step, force) {
+        const targets = tutorialResolveTargets(step);
+        const same = !force && targets.length === tutorialHighlightEls.length &&
+            targets.every(function (el, i) { return el === tutorialHighlightEls[i]; });
+        if (same) {
+            if (targets.length) tutorialPlaceCard(targets[0]);
+            return;
+        }
+        tutorialClearHighlight();
+        tutorialHighlightEls = targets;
+        targets.forEach(function (el) {
+            el.classList.add('tutorial-target');
+            if (el.classList && el.classList.contains('node')) {
+                try {
+                    const ns = 'http://www.w3.org/2000/svg';
+                    const ring = document.createElementNS(ns, 'circle');
+                    ring.setAttribute('class', 'tutorial-ring-svg');
+                    ring.setAttribute('cx', el.getAttribute('data-x') || 0);
+                    ring.setAttribute('cy', el.getAttribute('data-y') || 0);
+                    ring.setAttribute('r', '30');
+                    el.appendChild(ring);
+                } catch (e) { }
+            }
+        });
+        if (targets.length) {
+            tutorialScrollTo(targets[0]);
+            tutorialPlaceCard(targets[0]);
+        }
+    }
+
+    function tutorialCanProceed(step) {
+        if (!step || step.auto) return false;
+        return step.canProceed ? !!step.canProceed() : true;
+    }
+
+    function renderTutorialCard(step) {
+        const card = $('tutorial-card');
+        const steps = tutorialSteps();
+        card.classList.remove('hidden');
+        $('tutorial-step-no').textContent = String(tutorialRuntime.step + 1);
+        $('tutorial-step-total').textContent = String(steps.length);
+        $('tutorial-title').textContent = step.title || '';
+        $('tutorial-text').innerHTML = typeof step.text === 'function' ? step.text() : (step.text || '');
+        $('tutorial-hint').innerHTML = typeof step.hint === 'function' ? step.hint() : (step.hint || '');
+
+        const next = $('tutorial-next');
+        next.classList.toggle('hidden', !!step.auto);
+        next.textContent = step.final ? '完成教程' : '下一步';
+        next.disabled = !tutorialCanProceed(step);
+        next.title = !tutorialCanProceed(step) && step.canProceed ? '请先关闭弹窗 / 处理完必须处理的事件' : '';
+
+        const action = step.action || null;
+        const actBtn = $('tutorial-action');
+        const showAction = !!(action && (!action.visible || action.visible()));
+        actBtn.classList.toggle('hidden', !showAction);
+        if (showAction) {
+            actBtn.textContent = action.label || '执行这一步';
+            actBtn.disabled = isBusy();
+            actBtn.onclick = function () { tutorialRunAction(); };
+        }
+    }
+
+    function tutorialHideCard() {
+        const card = $('tutorial-card');
+        if (card) card.classList.add('hidden');
+    }
+
+    function tutorialAdvance() {
+        if (!tutorialRuntime) return;
+        tutorialRuntime.step += 1;
+        saveTutorialProgress();
+        tutorialCurrentStep = -1;
+        tutorialEnteredStep = -1;
+        tutorialClearHighlight();
+        tutorialTick();
+    }
+
+    function finishTutorial(skipped) {
+        if (tutorialRuntime) {
+            tutorialRuntime.active = false;
+            saveTutorialProgress();
+        }
+        tutorialRuntime = null;
+        tutorialCurrentStep = -1;
+        tutorialEnteredStep = -1;
+        tutorialHideCard();
+        tutorialClearHighlight();
+        tutorialStopPolling();
+        show(skipped ? '已跳过教程，你可以继续自由探索世界。' : '教程完成！继续你的语言演化之旅。');
+    }
+
+    function tutorialRunAction() {
+        if (!tutorialRuntime || !tutorialRuntime.active || isBusy()) return;
+        const steps = tutorialSteps();
+        const step = steps[tutorialRuntime.step];
+        if (!step || !step.action) return;
+        if (step.action.visible && !step.action.visible()) return;
+        try { step.action.run(); } catch (e) { show(e.message); }
+        tutorialTick();
+    }
+
+    function tutorialNext() {
+        if (!tutorialRuntime || !tutorialRuntime.active) return;
+        const steps = tutorialSteps();
+        const step = steps[tutorialRuntime.step];
+        if (!step || step.auto || !tutorialCanProceed(step)) return;
+        if (step.final) { finishTutorial(false); return; }
+        tutorialAdvance();
+    }
+
+    function tutorialTick() {
+        if (!tutorialRuntime || !tutorialRuntime.active || !state || !state.world) return;
+        if ($('game-screen').classList.contains('hidden')) return;
+        const steps = tutorialSteps();
+        if (tutorialRuntime.step >= steps.length) { finishTutorial(false); return; }
+        const step = steps[tutorialRuntime.step];
+        const changed = tutorialRuntime.step !== tutorialCurrentStep;
+        if (changed) {
+            tutorialCurrentStep = tutorialRuntime.step;
+            tutorialEnteredStep = -1;
+            tutorialClearHighlight();
+        }
+        // 教程后两步要操作“起始聚落里的院舍”：刷新/换选后自动切回并恢复行动抽屉。
+        if (step.id === 'open-actions' || step.id === 'lecture') {
+            const startId = tutorialRuntime.startSettlementId;
+            if (startId != null && selectedSettlementId !== startId) selectSettlement(startId, true);
+            if (step.id === 'lecture' && drawerGroup !== 'startaction') openDrawer('startaction');
+        }
+        if (step.auto && step.done && step.done()) {
+            tutorialAdvance();
+            return;
+        }
+        if (tutorialEnteredStep !== tutorialRuntime.step) {
+            tutorialEnteredStep = tutorialRuntime.step;
+            if (step.onEnter) step.onEnter();
+        }
+        renderTutorialCard(step);
+        tutorialApplyHighlight(step, changed);
+    }
+
+    function tutorialStartPolling() {
+        if (tutorialPollTimer) return;
+        tutorialPollTimer = setInterval(tutorialTick, 350);
+    }
+    function tutorialStopPolling() {
+        if (!tutorialPollTimer) return;
+        clearInterval(tutorialPollTimer);
+        tutorialPollTimer = null;
+    }
+    function beginTutorial(restored) {
+        const p = player();
+        const worldId = state.worldId || (state.world && state.world.WorldId);
+        tutorialRuntime = {
+            worldId: worldId,
+            step: restored && typeof restored.step === 'number' ? restored.step : 0,
+            active: true,
+            startYear: restored && typeof restored.startYear === 'number' ? restored.startYear : state.year,
+            startSettlementId: restored && restored.startSettlementId != null
+                ? restored.startSettlementId
+                : (state.startSettlementId || (p ? p.StartSettlementId : null))
+        };
+        tutorialCurrentStep = -1;
+        tutorialEnteredStep = -1;
+        saveTutorialProgress();
+        tutorialStartPolling();
+        tutorialTick();
+    }
+    function tutorialAfterRender() {
+        if (!state || !state.world) { tutorialStopPolling(); return; }
+        const worldId = state.worldId || state.world.WorldId;
+        if (tutorialRuntime && tutorialRuntime.worldId !== worldId) {
+            tutorialRuntime = null;
+            tutorialCurrentStep = -1;
+            tutorialEnteredStep = -1;
+            tutorialClearHighlight();
+            tutorialStopPolling();
+        }
+        if (!tutorialRuntime) {
+            const saved = readTutorialProgress(worldId);
+            if (saved && saved.active) {
+                tutorialRuntime = saved;
+                tutorialRuntime.worldId = worldId;
+                tutorialStartPolling();
+            } else if (!saved && state.world.Seed && String(state.world.Seed).indexOf('tutorial') === 0) {
+                beginTutorial(null);
+                return;
+            } else {
+                tutorialHideCard();
+                tutorialStopPolling();
+                return;
+            }
+        }
+        if (!tutorialRuntime || !tutorialRuntime.active) {
+            tutorialHideCard();
+            tutorialStopPolling();
+            return;
+        }
+        tutorialStartPolling();
+        tutorialTick();
+    }
+
     // 玩家不输入种子：每次开局自动生成一个随机种子（开局时与候选聚落共用同一个种子）
     function randomSeed() {
         const a = new Uint32Array(2);
@@ -881,7 +1468,7 @@
     }
 
     function loadSites() {
-        window.__newSeed = randomSeed();
+        window.__newSeed = isTutorialSelected() ? TUTORIAL_SEED : randomSeed();
         const seed = currentSeed();
         const doctrine = $('in-doctrine').value;
         renderDoctrineDetail();
@@ -892,7 +1479,7 @@
             '正在生成候选聚落…', '正在按所选主张与随机种子生成可选起始聚落')
             .then(function (res) {
                 startSites = res.data || [];
-                chosenStartSite = null;
+                chosenStartSite = (isTutorialSelected() && startSites.length) ? startSites[0].SettlementId : null;
                 $('site-list').innerHTML = startSites.map(function (s) {
                     return '<button class="site start-hint' + (s.SettlementId === chosenStartSite ? ' on' : '') + '"' +
                         ' title="适配：该聚落与所选学派主张的契合度（0.7 偏低，1.3 偏高）"' +
@@ -1229,6 +1816,7 @@
             '正在执行：' + (label || '操作') + '…')
             .then(function (res) {
                 const first = res.data.results && res.data.results[0];
+                const apBefore = state && state.world ? state.world.ActionPoints : null;
                 // 引擎返回的 Success 即真实成败：游说未成（LOBBY_FAILED）、分裂未成（SCHISM_ATTEMPT）
                 // 等都已是 Success=false；前端直接按它显示 ✓ / ✗ 与红绿配色。
                 const ok = first ? first.Success !== false : false;
@@ -1237,6 +1825,9 @@
                 show(msg);
                 state = res.data.state;
                 render();
+                if (ok && apBefore > 0 && state.world.ActionPoints === 0 && !pendingBlockers().length) {
+                    showApEmptyToast();
+                }
             }).catch(function (e) { result(false, (label ? '[' + label + '] ' : '') + e.message); show(e.message); });
     }
 
@@ -1285,6 +1876,7 @@
         renderWorld();
         lastEventCount = (world.Events || []).length;
         ensurePendingModal();
+        tutorialAfterRender();
     }
     function afterAdvance() {
         render();
@@ -1325,9 +1917,16 @@
     function pendingList() {
         return (state && state.world && state.world.PendingDecisions) || [];
     }
+    // 已选定对决域的论辩会留在 PendingDecisions 里等到次年结算，不再需要玩家处理；
+    // 它不能占着“待处理事件”的队首，否则后面的 NOTICE 永远轮不到展示。
+    function pendingQueue() {
+        return pendingList().filter(function (d) {
+            return !((d.Type === 'RIVAL_CHALLENGE' || d.Type === 'RIVAL_CHALLENGE_OUT') && d.PlayerField);
+        });
+    }
     function openPendingModal() {
         renderPending();
-        const list = pendingList();
+        const list = pendingQueue();
         if (!list.length) { $('pending-modal').classList.add('hidden'); $('pending-chip').classList.add('hidden'); return; }
         pendingCollapsed = false;
         $('pending-modal').classList.remove('hidden');
@@ -1336,14 +1935,17 @@
     function collapsePending() {
         pendingCollapsed = true;
         $('pending-modal').classList.add('hidden');
-        const list = pendingBlockers();
+        const list = pendingQueue();
+        const blockers = pendingBlockers();
         if (list.length) {
-            $('pending-chip-text').textContent = '还有 ' + list.length + ' 个必须处理的事件（处理前不能推进）';
+            $('pending-chip-text').textContent = blockers.length
+                ? '还有 ' + blockers.length + ' 个必须处理的事件（处理前不能推进）'
+                : '还有 ' + list.length + ' 个待处理事件';
             $('pending-chip').classList.remove('hidden');
         }
     }
     function renderPending() {
-        const list = pendingList();
+        const list = pendingQueue();
         if (!list.length) { $('pending-modal').classList.add('hidden'); $('pending-chip').classList.add('hidden'); return; }
         const first = list.filter(function (d) { return d.RequiresYield && d.Kind === 'BLOCKER'; })[0] || list[0];
         $('pending-modal').classList.remove('hidden');
@@ -1374,13 +1976,18 @@
         });
     }
     function ensurePendingModal() {
-        if (pendingBlockers().length) {
+        const list = pendingQueue();
+        if (list.length) {
             renderPending();
             if (!pendingCollapsed || $('pending-chip').classList.contains('hidden')) {
                 $('pending-modal').classList.remove('hidden');
                 $('pending-chip').classList.add('hidden');
             } else {
-                $('pending-chip-text').textContent = '还有 ' + pendingBlockers().length + ' 个必须处理的事件（处理前不能推进）';
+                $('pending-modal').classList.add('hidden');
+                const blockers = pendingBlockers();
+                $('pending-chip-text').textContent = blockers.length
+                    ? '还有 ' + blockers.length + ' 个必须处理的事件（处理前不能推进）'
+                    : '还有 ' + list.length + ' 个待处理事件';
             }
         } else {
             $('pending-modal').classList.add('hidden');
@@ -1440,6 +2047,20 @@
         return HOUSE_STATE[h.State] || h.State;
     }
     const ACTION_NAME = { TongWenLecture: '顺化讲学', ReverseLecture: '逆化讲学', Conserve: '保育', Translate: '通译', Print: '传抄', Broadcast: '播送' };
+    // 一次性行动的按钮文案；右下角执行结果只显示中文，不能把内部 actCode 直接拼给玩家看。
+    const DEVELOP_ACTION_NAME = {
+        rally: '凝聚信众', book: '著书立说', notes: '收录讲义', pulpit: '设讲坛',
+        tour: '巡回讲学', liaison: '设联络处', organize: '组织信众'
+    };
+    const EXCLUSIVE_ACTION_NAME = {
+        tongwen_promote: '官话推广', tongwen_exam: '开科取士', tongwen_orthography: '正字整理',
+        tongwen_translate: '统一译名', tongwen_dictionary: '官方词典', tongwen_propose_state: '请立国教',
+        tongwen_consolidate: '固本', tongyi_lexicon: '编纂对照词典', tongyi_scripture: '译经堂',
+        tongyi_school: '双语学堂', tongyi_port: '通商译馆', tongyi_broadcast: '广播译音',
+        baoyu_collect: '方言采录', baoyu_oral: '口述史', baoyu_stone: '刻石立碑',
+        baoyu_guardian: '守师制', baoyu_voice: '口音广播'
+    };
+    const COMPETE_ACTION_NAME = { seize_canon: '夺经', poach: '挖人', report: '举报', frame: '裁赃', grab_permit: '抢许可' };
     const ACTION_STATE = { Queued: '排队', Active: '进行中', Withdrawing: '撤收中', Ended: '已结束' };
     const ERA_NAME = { Oral: '口传', Script: '文字', Print: '印刷', Broadcast: '广播' };
     const FIELD_NAME = { Lexicon: '词形', Canon: '经典', Rite: '仪式' };
@@ -1480,7 +2101,7 @@
     };
     const TERRAIN_NAMES = { Wild: '无人区', Plain: '平原', Valley: '河谷', Coast: '海岸', Hills: '丘陵', Wetland: '湿地', Island: '海岛' };
     const MAP_MIN = 0.8, MAP_MAX = 6;
-    let mapView = { k: 1, x: 0, y: 0 };  // 以 viewBox 为单位：应用变换后可见区域左上角 (x,y)，缩放倍数 k
+    let mapView = { k: 1, x: 0, y: 0 };  // translate(-x,-y) scale(k) 的平移量（viewBox 单位）；世界点映射到 k*world-x
 
     // 视口：以 viewBox 表示整张地图（0 0 1000 1000），缩放只用 #map-view 的 transform，
     // 不再同时改 viewBox（之前"transform + viewBox 双缩放"会叠成 2 倍以上，复位后仍是放大态）。
@@ -1501,14 +2122,27 @@
         applyMapView();
     }
     function zoomMapBy(factor, cx, cy) {
-        const size = 1000 / mapView.k;
-        if (cx === undefined) { cx = mapView.x + size / 2; cy = mapView.y + size / 2; }
-        const k2 = Math.max(MAP_MIN, Math.min(MAP_MAX, mapView.k * factor));
-        const ratio = mapView.k / k2;
-        mapView.x = cx - (cx - mapView.x) * ratio;
-        mapView.y = cy - (cy - mapView.y) * ratio;
+        // cx/cy 是世界坐标（不是平移量）：保持指针下的世界点不动，求新的 translate。
+        if (cx === undefined) {
+            cx = (mapView.x + 500) / mapView.k;
+            cy = (mapView.y + 500) / mapView.k;
+        }
+        const oldK = mapView.k;
+        const k2 = Math.max(MAP_MIN, Math.min(MAP_MAX, oldK * factor));
+        mapView.x = mapView.x + (k2 - oldK) * cx;
+        mapView.y = mapView.y + (k2 - oldK) * cy;
         mapView.k = k2;
         applyMapView();
+    }
+    function clientToViewBox(clientX, clientY) {
+        const svg = document.getElementById('map');
+        if (!svg || !svg.getScreenCTM) return null;
+        const ctm = svg.getScreenCTM();
+        if (!ctm) return null;
+        const pt = svg.createSVGPoint();
+        pt.x = clientX; pt.y = clientY;
+        const p = pt.matrixTransform(ctm.inverse());
+        return { x: p.x, y: p.y };
     }
     function installMapControls() {
         const svg = document.getElementById('map');
@@ -1523,9 +2157,10 @@
         window.addEventListener('resize', syncMapAspect);
         svg.addEventListener('wheel', function (e) {
             e.preventDefault();
-            const r = svg.getBoundingClientRect();
-            const cx = mapView.x + (e.clientX - r.left) * unitPerPx();
-            const cy = mapView.y + (e.clientY - r.top) * unitPerPx();
+            const p = clientToViewBox(e.clientX, e.clientY);
+            if (!p) return;
+            const cx = (p.x + mapView.x) / mapView.k;
+            const cy = (p.y + mapView.y) / mapView.k;
             zoomMapBy(e.deltaY < 0 ? 1.15 : 1 / 1.15, cx, cy);
         }, { passive: false });
         svg.addEventListener('mousedown', function (e) {
@@ -1548,9 +2183,10 @@
             if (moved) { moved = false; e.stopPropagation(); e.preventDefault(); }
         }, true);
         svg.addEventListener('dblclick', function (e) {
-            const r = svg.getBoundingClientRect();
-            const cx = mapView.x + (e.clientX - r.left) * unitPerPx();
-            const cy = mapView.y + (e.clientY - r.top) * unitPerPx();
+            const p = clientToViewBox(e.clientX, e.clientY);
+            if (!p) return;
+            const cx = (p.x + mapView.x) / mapView.k;
+            const cy = (p.y + mapView.y) / mapView.k;
             zoomMapBy(1.6, cx, cy);
         });
         const zr = document.getElementById('map-reset');
@@ -1574,9 +2210,9 @@
     function focusNode(node) {
         const x = parseFloat(node.dataset.x), y = parseFloat(node.dataset.y);
         if (!isFinite(x) || !isFinite(y)) return;
-        const size = 1000 / mapView.k;
-        mapView.x = x - size / 2;
-        mapView.y = y - size / 2;
+        // 当前变换为 translate(-x,-y) scale(k)：把世界坐标 x/y 移到 viewBox 中心 (500,500)。
+        mapView.x = mapView.k * x - 500;
+        mapView.y = mapView.k * y - 500;
         applyMapView();
     }
     // 清除所有聚落的选中态（保证地图上同时只有一个聚落被选中）
@@ -1793,6 +2429,10 @@
         });
         // 聚落
         const p = me();
+        const supportAt = {};
+        if (p) (world.SchoolSupports || []).forEach(function (x) {
+            if (x.SchoolId === p.Id) supportAt[x.SettlementId] = Number(x.Value) || 0;
+        });
         const houseAt = {};
         if (p) world.Houses.filter(function (h) { return h.SchoolId === p.Id && h.State !== 'Destroyed'; }).forEach(function (h) { houseAt[h.SettlementId] = h; });
         // 首都（原都/临时首都）标记集合：按政权 Id 映射
@@ -1805,6 +2445,13 @@
             if (s.Status !== 'Active') return;
             const selected = s.Id === selectedSettlementId;
             const radius = 5 + Math.min(7, Math.sqrt(s.Population + 1) * 0.45);
+            const supportValue = supportAt[s.Id] || 0;
+            const supportLabel = supportValue >= 10
+                ? String(Math.round(supportValue))
+                : String(Math.round(supportValue * 10) / 10);
+            // 以圆圈可用宽度和白字描边共同约束字号，三位数也不会越出小圆。
+            const supportFont = Math.max(4.6, Math.min(8.6, (radius * 2 - 4.0) / Math.max(1, supportLabel.length * 0.72)));
+            const supportStroke = Math.max(0.8, Math.min(1.5, supportFont * 0.18));
             // 聚落点：内部颜色 = 地形；外圈描边 = 所属政权色；人口由半径表达
             const tFill = TERRAIN_FILL[s.Terrain] || '#8a8a8a';
             const ring = polityColor(s.PolityId);
@@ -1817,6 +2464,7 @@
                 (houseAt[s.Id] ? '<circle cx="' + (s.X + radius + 5) + '" cy="' + (s.Y - radius - 3) + '" r="4" fill="#2c7a3f" stroke="#fff" stroke-width="1.2"/>' : '') +
                 '<text x="' + (s.X + 2) + '" y="' + (s.Y + radius + 13) + '" font-size="' + (selected ? 13 : 11) + '" fill="#2d2924" stroke="#fffaf0" stroke-width="2.6" paint-order="stroke" text-anchor="middle" font-weight="' + (selected || s.PolityId === (p ? p.StartSettlementId : -1) ? 'bold' : 'normal') + '">' + esc(s.Name) + '</text>' +
                 '<text x="' + s.X + '" y="' + (s.Y - radius - 22) + '" font-size="10" fill="#5c4e3c" text-anchor="middle" stroke="#fffaf0" stroke-width="2.4" paint-order="stroke">' + s.Population + '</text>' +
+                '<text class="node-support" x="' + s.X + '" y="' + s.Y + '" font-size="' + supportFont.toFixed(2) + '" font-weight="700" fill="#fffdf7" stroke="#1c1711" stroke-width="' + supportStroke.toFixed(2) + '" stroke-linejoin="round" paint-order="stroke" text-anchor="middle" dominant-baseline="central" pointer-events="none">' + esc(supportLabel) + '</text>' +
                 '</g>';
         });
         html += '</g>'; // map-view
@@ -1828,7 +2476,8 @@
                 const s = world.Settlements.filter(function (x) { return x.Id === Number(n.dataset.sid); })[0];
                 if (!s) return;
                 const tip = $('map-tip'); tip.style.display = 'block';
-                tip.textContent = s.Name + ' · ' + polityName(s.PolityId) + ' · 人口 ' + s.Population;
+                tip.textContent = s.Name + ' · ' + polityName(s.PolityId) + ' · 人口 ' + s.Population +
+                    ' · 本派支持 ' + Number(supportAt[s.Id] || 0).toFixed(1);
             };
             n.onmouseleave = function () { $('map-tip').style.display = 'none'; };
         });
@@ -1839,6 +2488,7 @@
             Object.keys(TERRAIN_FILL).map(function (t) {
                 return '<span class="pol"><span class="sw dot" style="background:' + TERRAIN_FILL[t] + '"></span>' + TERRAIN_NAMES[t] + '</span>';
             }).join('') +
+            '<span class="pol" title="聚落圆圈内的数字是本派在该聚落的支持度（0–100）">圈内数字：本派支持度</span>' +
             '<span class="pol"><span class="sw line road"></span>道路</span>' +
             '<span class="pol"><span class="sw line cross"></span>跨国道路</span>' +
             '<span class="pol"><span class="sw line war"></span>交战道路</span>' +
@@ -1906,7 +2556,31 @@
         $('drawer-body').innerHTML = group.html;
         $('drawer-detail').textContent = group.detail || DRAWER_DEFAULT_DETAIL;
         pane.classList.remove('hidden');
+        applyPendingBlockerGating();
         bindDrawerActions();
+    }
+    // 待办存在时，引擎只接受解待办/推进/（少量例外）；抽屉里其他行动统一置灰，避免“可点但必失败”。
+    function applyPendingBlockerGating() {
+        const blockers = pendingBlockers();
+        const root = $('drawer-body');
+        if (!root || !blockers.length) return;
+        const reason = '有必须处理的待办事件，请先处理后才能行动。';
+        const notice = document.createElement('div');
+        notice.className = 'drawer-hint';
+        notice.style.color = '#a2261b';
+        notice.style.fontWeight = 'bold';
+        notice.textContent = '还有 ' + blockers.length + ' 个必须处理的事件；处理前所有行动暂不可用。';
+        root.insertBefore(notice, root.firstChild);
+        Array.prototype.forEach.call(root.querySelectorAll('button'), function (b) {
+            if (b.disabled) return;
+            b.disabled = true;
+            b.title = reason;
+            const item = b.closest('.act-item');
+            if (item) {
+                const old = item.getAttribute('data-desc') || '';
+                item.setAttribute('data-desc', old + (old ? ' ' : '') + '不可用原因：' + reason);
+            }
+        });
     }
     function bindDrawerActions() {
         const root = $('drawer-body');
@@ -1921,7 +2595,14 @@
         each('[data-act]', function (b) {
             b.onclick = function () {
                 const parts = b.dataset.act.split(':');
-                command({ type: 'StartAction', actionType: parts[0], houseId: Number(parts[1]) }, '启动' + (ACTION_NAME[parts[0]] || parts[0]));
+                const cmd = { type: 'StartAction', actionType: parts[0], houseId: Number(parts[1]) };
+                if (parts[0] === 'Translate') {
+                    const picker = b.closest('.translate-pick') ? b.closest('.translate-pick').querySelector('select[data-translate-for="' + parts[1] + '"]') : null;
+                    const partnerHouseId = picker ? Number(picker.value) : 0;
+                    if (!partnerHouseId) { result(false, '请先选择通译的另一端院舍'); return; }
+                    cmd.partnerHouseId = partnerHouseId;
+                }
+                command(cmd, '启动' + (ACTION_NAME[parts[0]] || '行动'));
             };
         });
         each('[data-stop]', function (b) { b.onclick = function () { command({ type: 'StopAction', actionId: Number(b.dataset.stop) }, '停止行动'); }; });
@@ -1952,16 +2633,16 @@
         each('[data-act2]', function (b) {
             b.onclick = function () {
                 const parts = b.dataset.act2.split(':');
-                command({ type: 'Develop', actCode: parts[1], settlementId: selectedSettlementId }, '发展·' + parts[1]);
+                command({ type: 'Develop', actCode: parts[1], settlementId: selectedSettlementId }, '发展·' + (DEVELOP_ACTION_NAME[parts[1]] || '行动'));
             };
         });
         each('[data-excl]', function (b) {
-            b.onclick = function () { command({ type: 'Exclusive', actCode: b.dataset.excl, settlementId: selectedSettlementId || 0 }, '专属·' + b.dataset.excl); };
+            b.onclick = function () { command({ type: 'Exclusive', actCode: b.dataset.excl, settlementId: selectedSettlementId || 0 }, '专属·' + (EXCLUSIVE_ACTION_NAME[b.dataset.excl] || '行动')); };
         });
         each('[data-comp]', function (b) {
             b.onclick = function () {
                 const parts = b.dataset.comp.split(':');
-                command({ type: 'Compete', actCode: parts[0], rivalSchoolId: Number(parts[1]) }, '争夺·' + parts[0]);
+                command({ type: 'Compete', actCode: parts[0], rivalSchoolId: Number(parts[1]) }, '争夺·' + (COMPETE_ACTION_NAME[parts[0]] || '行动'));
             };
         });
     }
@@ -1987,7 +2668,8 @@
             '<span class="role-doctrine">' + esc(p.Status === 'Active' ? '在册' : p.Status === 'Marginalized' ? '边缘化' : '历史') + '</span></div>' +
             '<div class="role-sub"><span title="每年 2 个学派行动点：建舍/扩建/开行动/立说/游说/合宗/竞争/发展/专属/争夺各消耗 1 点；处理待办与跳过不消耗">本年行动点 <b>' + ap + ' / 2</b></span>' +
             (blockers.length ? ' · <span style="color:#c0261a;font-weight:bold">有待处理事件 ' + blockers.length + ' 个（处理前不可推进、不可下其他命令）</span>' : '') +
-            (ap <= 0 && !blockers.length ? ' · <span class="sub">行动点已用完，可点“跳过本年至下一年”推进</span>' : '') + '</div>' +
+            '</div>' +
+            (ap <= 0 && !blockers.length ? '<div class="ap-empty-hint" role="status">本年行动点已用完：请点右上角“跳过本年至下一年”进入下一年。</div>' : '') +
             '<div class="role-sub">起始聚落 ' + (start ? esc(start.Name) : '-') + (startPol ? '（' + esc(startPol.Name) + '）' : '') + ' · 创派于第 ' + p.FoundedYear + ' 年 · 已立派 ' + Math.max(0, state.year - p.FoundedYear) + ' 年</div>';
 
         html += '<div class="meter" title="名望：学派声望，影响游说与受任机会；初始 25，上限 100"><span class="label">名望</span><span class="bar"><i style="width:' + Math.min(100, p.Standing) + '%"></i></span><span class="num">' + standing + ' / 100</span></div>' +
@@ -2035,6 +2717,48 @@
         function cdUsed(key) { return !!(world.Cooldowns && world.Cooldowns[key] != null); }
         function hasRouteBetween(a, b) {
             return world.Routes.some(function (r) { return (r.FromSettlementId === a && r.ToSettlementId === b) || (r.ToSettlementId === a && r.FromSettlementId === b); });
+        }
+        // 与服务端 SchoolActionService.RouteReachable 对齐：只走 enabled、可通行且两端聚落仍在册的通路；可多跳。
+        function isRouteReachable(fromId, toId) {
+            if (fromId === toId) return true;
+            const adj = {};
+            world.Routes.forEach(function (r) {
+                if (!r || r.Passability <= 0) return;
+                if (r.DisabledUntilYear != null && r.DisabledUntilYear >= state.year) return;
+                const sa = world.Settlements.filter(function (s) { return s.Id === r.FromSettlementId; })[0];
+                const sb = world.Settlements.filter(function (s) { return s.Id === r.ToSettlementId; })[0];
+                if (!sa || !sb || sa.Status !== 'Active' || sb.Status !== 'Active') return;
+                (adj[sa.Id] || (adj[sa.Id] = [])).push(sb.Id);
+                (adj[sb.Id] || (adj[sb.Id] = [])).push(sa.Id);
+            });
+            const seen = {};
+            const queue = [fromId];
+            seen[fromId] = true;
+            while (queue.length) {
+                const cur = queue.shift();
+                if (cur === toId) return true;
+                (adj[cur] || []).forEach(function (next) {
+                    if (!seen[next]) { seen[next] = true; queue.push(next); }
+                });
+            }
+            return false;
+        }
+        function isSuppressedAtSettlement(sid) {
+            const st = world.Settlements.filter(function (s) { return s.Id === sid; })[0];
+            if (!st) return false;
+            const pol = world.Polities.filter(function (x) { return x.Id === st.PolityId; })[0];
+            return !!(pol && pol.SuppressedSchoolIds && pol.SuppressedSchoolIds.indexOf(p.Id) >= 0);
+        }
+        function translationPartners(h) {
+            return world.Houses.filter(function (ph) {
+                if (!ph || ph.SchoolId !== p.Id || ph.Id === h.Id || ph.IsPulpit || ph.State !== 'Active') return false;
+                if (ph.SettlementId === h.SettlementId) return false;
+                const ps = world.Settlements.filter(function (s) { return s.Id === ph.SettlementId; })[0];
+                if (!ps || ps.Status !== 'Active') return false;
+                if (actions.some(function (a) { return a.HouseId === ph.Id || a.PartnerHouseId === ph.Id; })) return false;
+                if (isSuppressedAtSettlement(ph.SettlementId)) return false;
+                return isRouteReachable(h.SettlementId, ph.SettlementId);
+            });
         }
         const selSup = sel ? (world.SchoolSupports.filter(function (x) { return x.SchoolId === p.Id && x.SettlementId === sel.Id; })[0] || { Value: 0 }).Value : 0;
         const selHasOwnHouse = !!(sel && world.Houses.some(function (h) { return h.SchoolId === p.Id && h.SettlementId === sel.Id && h.State !== 'Destroyed'; }));
@@ -2321,15 +3045,16 @@
                 const baseLectureOk = selSup >= 20 || hasPermitHere || hasDelegationHere || sel.IsBlockaded || sel.AutonomyLevel >= 2 || hasPulpitHere;
                 const capUsed = (typeof state.usedCapacity === 'number') ? state.usedCapacity : 0;
                 const capMax = (typeof state.capacity === 'number') ? state.capacity : 0;
-                const capFull = capMax <= 0 || capUsed + 1 > capMax;
+                const translateCost = p.Doctrine === 'TongYi' ? 1 : 2;
                 body += '<div class="drawer-sub">' + esc(sel.Name) + ' 的本派院舍</div><div class="drawer-actions">';
                 selHouses.forEach(function (h) {
                     const busy = actions.some(function (a) { return a.HouseId === h.Id || a.PartnerHouseId === h.Id; });
                     const opt = function (kind) {
                         const reasons = [];
+                        const needCost = kind === 'translate' ? translateCost : 1;
                         if (busy) reasons.push('该院舍已有行动在进行中，先停止再换。');
                         if (suppressedHere) reasons.push('该政权已镇压本派。');
-                        if (capFull) reasons.push('容量不足（' + capUsed + '/' + capMax + '），先停止一个行动或等退场结束。');
+                        if (capMax <= 0 || capUsed + needCost > capMax) reasons.push('容量不足（需 ' + needCost + ' 格，当前 ' + capUsed + '/' + capMax + '），先停止一个行动或等退场结束。');
                         if (kind === 'lecture' && !baseLectureOk) reasons.push('缺少讲学许可：需本派在该聚落支持 ≥20，或有许可/受任，或地处自治/被封锁（讲坛本身可讲学）。');
                         if (apOff) reasons.push(apWhy);
                         return reasons.length ? { disabled: true, reason: reasons.join(' ') } : {};
@@ -2345,6 +3070,25 @@
                     } else {
                         body += actBtn('data-act="Conserve:' + h.Id + '"', '保育（' + hname + '）', '保育：抵御外来词形/规则传播（外来采纳 ×0.4、本地新规则 ×1.5），语言认同 +1.0/年、本派支持 +1.2×适配/年；每 5 年为本聚落生成一份语言档案。', opt('other'));
                     }
+                    // 通译：两端都必须是本派已建成主院舍，且通路可达（讲坛不可）
+                    if (!h.IsPulpit) {
+                        const partners = translationPartners(h);
+                        const translateDesc = '通译：在两座本派院舍所在聚落之间建立互译——两地有效互通 +15 个百分点（多个来源取最高，不叠加）、两地本派支持各 +0.8×地形适配/年，不改变词形与认同。需要另一端非讲坛院舍已建成、未忙碌、通路可达且未被镇压。' +
+                            (translateCost === 1 ? '通译派通译占 1 格容量。' : '本派通译占 2 格容量。') + '消耗 1 行动点。';
+                        if (partners.length) {
+                            body += '<div class="translate-pick">' +
+                                '<select data-translate-for="' + h.Id + '" aria-label="选择通译另一端院舍">' +
+                                partners.map(function (ph) {
+                                    const pname = settlementName(ph.SettlementId);
+                                    return '<option value="' + ph.Id + '">' + esc(pname + ' · ' + (HOUSE_NAME[ph.Type] || '院舍')) + '</option>';
+                                }).join('') +
+                                '</select>' +
+                                actBtn('data-act="Translate:' + h.Id + '"', '通译（' + hname + '）', translateDesc, opt('translate')) +
+                                '</div>';
+                        } else {
+                            body += actBtn('data-act="Translate:' + h.Id + '"', '通译（' + hname + '）', translateDesc, { disabled: true, reason: '需要本派另一座已建成的主院舍（非讲坛、不同聚落、未被镇压、未在行动中，且两端通路可达）。' });
+                        }
+                    }
                     // 传抄：印坊或电台（高级保留低级功能）
                     if (h.Type === 'Printshop' || h.Type === 'Radio') {
                         body += actBtn('data-act="Print:' + h.Id + '"', '传抄（' + hname + '）', '传抄：每 5 年一次的传抄波次——从本派经典范本向各聚落传播有差异的词形（每个差异词约 35% 概率被采用，单次至多 5 词）；目标认同 −1.0/次，本派名望 +0.05/次。印坊/电台均可传抄。', opt('other'));
@@ -2354,7 +3098,7 @@
                         body += actBtn('data-act="Broadcast:' + h.Id + '"', '播送（电台）', '播送：每年一次——向其他聚落传播本派范本词形（每个差异词约 25% 概率被采用，单次 1 词）；目标认同 −0.8/次，本派名望 +0.05/次。电台也可继续传抄。', opt('other'));
                     }
                 });
-                body += '</div>' + drawerHint('院舍渐进：书院可讲学/保育/通译；扩建为印坊后保留全部低级功能并新增传抄；扩建为电台后保留印坊功能并新增播送（电台也可传抄）。一座院舍同时只能承载 1 个行动，均占 1 格容量。');
+                body += '</div>' + drawerHint('院舍渐进：书院可讲学/保育/通译；扩建为印坊后保留全部低级功能并新增传抄；扩建为电台后保留印坊功能并新增播送（电台也可传抄）。一座院舍同时只能承载 1 个行动；普通行动与通译派的通译各占 1 格，其他派的通译占 2 格。');
             }
             groups.push({ key: 'startaction', label: '启动行动', sub: '选中聚落的院舍', title: '启动行动（选中聚落的院舍）', html: body });
         })();
@@ -2364,11 +3108,17 @@
             let body = '<div class="drawer-actions">';
             actions.forEach(function (a) {
                 const canStop = a.State !== 'Withdrawing';
+                const stopWhy = [];
+                if (!canStop) stopWhy.push('正在撤收（退场期），结束前不能重复停止。');
+                if (apOff) stopWhy.push(apWhy);
                 const desc = ACTION_NAME[a.Type] + '（' + settlementName(a.SettlementId) + '，' + ACTION_STATE[a.State] + '）。' +
+                    '停止行动消耗 1 行动点。' +
                     (canStop ? '点“停止”：进入 3 年退场期（效果减半，仍占容量与院舍，直到退场结束）。' : '正在撤收（退场期），结束前不能重复停止。');
-                body += '<span class="act-item" data-desc="' + esc(desc) + '"><button data-stop="' + a.Id + '"' + (canStop ? '' : ' disabled') + '>停止 · ' + esc(ACTION_NAME[a.Type] || a.Type) + '（' + esc(settlementName(a.SettlementId)) + '，' + esc(ACTION_STATE[a.State]) + '）</button></span>';
+                body += actBtn('data-stop="' + a.Id + '"',
+                    '停止 · ' + esc(ACTION_NAME[a.Type] || '行动') + '（' + esc(settlementName(a.SettlementId)) + '，' + esc(ACTION_STATE[a.State]) + '）',
+                    desc, { disabled: stopWhy.length > 0, reason: stopWhy.join(' ') });
             });
-            body += '</div>' + drawerHint('停止后需 3 年退场期才彻底结束；退场期间效果减半且继续占容量。');
+            body += '</div>' + drawerHint('停止行动消耗 1 行动点；停止后需 3 年退场期才彻底结束，退场期间效果减半且继续占容量。行动点用完时不能停止。');
             groups.push({ key: 'running', label: '进行中', sub: actions.length + ' 项', title: '进行中的行动（' + actions.length + ' 项）', html: body });
         }
 
@@ -2404,6 +3154,8 @@
                     return st && st.PolityId === pol.Id;
                 }).reduce(function (sum, x) { const st = world.Settlements.filter(function (s) { return s.Id === x.SettlementId; })[0]; return sum + (st ? st.Population * x.Value / 100 : 0); }, 0);
                 const hasHouse = world.Houses.some(function (h) { return h.SchoolId === p.Id && h.State !== 'Destroyed' && world.Settlements.some(function (s) { return s.Id === h.SettlementId && s.PolityId === pol.Id; }); });
+                const attRow = (state.polityAttitudes || []).filter(function (a) { return a.polityId === pol.Id; })[0];
+                const acceptance = attRow ? Number(attRow.acceptance || 0) : 0;
                 let chance = LOBBY.base + p.Standing / LOBBY.standingDiv + supportPop / LOBBY.supportDiv;
                 const culture = world.Cultures.filter(function (c) { return c.Id === pol.StateCultureId; })[0];
                 const mt = MATCH_TRAITS[p.Doctrine] || [];
@@ -2411,6 +3163,9 @@
                 if (pol.AdoptedSchoolId != null && pol.AdoptedSchoolId !== p.Id) chance -= LOBBY.otherCanonPenalty;
                 if (pol.IsAtWar) chance -= LOBBY.warPenalty;
                 chance = Math.max(LOBBY.min, Math.min(LOBBY.max, chance));
+                // 与 SchoolReactionService.Lobby 对齐：接纳度/1000 的增加在 LobbyMaxChance 之后再加入，最多 +15 个百分点。
+                chance = Math.max(LOBBY.min, Math.min(Math.max(LOBBY.max + 0.05, 0.90),
+                    chance + Math.max(-0.15, Math.min(0.15, acceptance / 1000))));
                 const isState = pol.AdoptedSchoolId === p.Id;
                 const canLobby = !isState && (hasHouse || supportPop >= 50) && cd === 0;
                 const lobbyWhy = isState ? '本派已是该政权的国家学派，不能再对该政权游说。'
@@ -2424,9 +3179,8 @@
                 if (culture && (mt.indexOf(culture.Trait1) >= 0 || mt.indexOf(culture.Trait2) >= 0)) factors.push('文化特征相符');
                 if (pol.AdoptedSchoolId != null && pol.AdoptedSchoolId !== p.Id) factors.push('该国已立他派国教（降低成功率）');
                 if (pol.IsAtWar) factors.push('该国正在战争（降低成功率）');
-                const attRow = (state.polityAttitudes || []).filter(function (a) { return a.polityId === pol.Id; })[0];
-                if (attRow && Math.abs(attRow.acceptance || 0) >= 0.05)
-                    factors.push('本派在该国的接纳度' + ((attRow.acceptance || 0) > 0 ? '偏高（提高成功率）' : '偏低（降低成功率）'));
+                if (Math.abs(acceptance) >= 0.05)
+                    factors.push('本派在该国的接纳度 ' + acceptance.toFixed(1) + (acceptance > 0 ? '（提高成功率）' : '（降低成功率）'));
                 const desc = '向 ' + pol.Name + ' 游说：当前成功率约 ' + rate + '%。' +
                     (factors.length ? '影响因素：' + factors.join('、') + '。' : '') +
                     '成功：接纳度 +5、国家学派倾向 +0.08（3 年），并在下一次 10 年复盘获 10 年期讲学许可（期内可在该国无支持处建舍/讲学）。每政权冷却 5 年；消耗 1 行动点。';
@@ -2481,17 +3235,24 @@
                 others.forEach(function (x) {
                     const sameDoctrine = x.Doctrine === p.Doctrine;
                     const hi = Math.max(x.Standing, p.Standing), lo = Math.min(x.Standing, p.Standing);
+                    const rel = (world.SchoolRelations || []).filter(function (r) {
+                        return r.SchoolAId === Math.min(p.Id, x.Id) && r.SchoolBId === Math.max(p.Id, x.Id);
+                    })[0];
+                    const relationValue = rel ? Number(rel.RelationValue) : -20; // 同主张且尚无关系记录时，引擎会新建为 −20
                     let why = '';
                     if (!sameDoctrine) why = '需同主张才能合宗。';
                     else if (hi < 60) why = '合宗要求高方名望 ≥60。';
                     else if (lo >= 25) why = '合宗要求低方名望 <25。';
-                    const canMerge = sameDoctrine && hi >= 60 && lo < 25;
+                    else if (relationValue < 0) why = '双方当前关系需 ≥0（当前 ' + (rel ? relationValue.toFixed(1) : '无记录，默认 −20') + '）。';
+                    else if (apOff) why = apWhy;
+                    else if (blockers.length) why = '有必须处理的事件待先处理。';
+                    const canMerge = why === '';
                     body += actBtn('data-merge="' + x.Id + '"', '向 ' + esc(x.Name) + '（' + (DOCTRINE_NAME[x.Doctrine] || x.Doctrine) + '｜名望 ' + Number(x.Standing).toFixed(1) + '）提出合宗',
-                        '合宗：需同主张、双方名望高者 ≥60 且低者 <25、连续 3 年关系 ≥0。合并后低方并入高方：经典取高方版本、院舍与支持合并，被并方成为历史。',
+                        '合宗（消耗 1 行动点）：需同主张、双方名望高者 ≥60 且低者 <25、当前关系 ≥0。合并后低方并入高方：经典取高方版本、院舍与支持合并，被并方成为历史。',
                         { disabled: !canMerge, reason: canMerge ? '' : (why || '不满足合宗条件。') });
                 });
-                body += '</div>' + drawerHint('合宗不消耗行动点，但条件严格；被并方将退出在册。');
-                groups.push({ key: 'merge', label: '合宗', sub: '同主张', title: '合宗（对同主张学派）', html: body });
+                body += '</div>' + drawerHint('合宗消耗 1 行动点，且需同主张、名望与关系条件满足；被并方将退出在册。');
+                groups.push({ key: 'merge', label: '合宗', sub: '1 行动点·同主张', title: '合宗（对同主张学派）', html: body });
             })();
             (function () {
                 const hasChallenge = pendingList().some(function (d) { return d.Type === 'RIVAL_CHALLENGE' || d.Type === 'RIVAL_CHALLENGE_OUT'; });
@@ -2566,6 +3327,8 @@
         const world = state.world;
         const s = world.Settlements.filter(function (x) { return x.Id === selectedSettlementId; })[0];
         if (!s) { $('settlement-panel').innerHTML = '<span class="sub">尚未选择聚落</span>'; return; }
+        // 切换聚落或状态刷新时保留“聚落词库”的展开状态，方便连续对比不同聚落。
+        const lexiconWasOpen = !!($('settlement-lexicon') && $('settlement-lexicon').open);
         const culture = world.Cultures.filter(function (c) { return c.Id === s.CultureId; })[0];
         const polity = world.Polities.filter(function (p) { return p.Id === s.PolityId; })[0];
         const isCapital = polity && polity.CapitalSettlementId === s.Id;
@@ -2626,7 +3389,7 @@
             '<span><span class="k">词库</span> ' + world.Lexicon.filter(function (e) { return e.SettlementId === s.Id; }).length + ' 条</span>' +
             (houses.length ? '<span><span class="k">本派院舍</span> ' + houses.map(function (h) { return esc(houseLabel(h)) + '#' + h.Id + '（' + esc(houseStateLabel(h)) + '）'; }).join('、') + '</span>' : '') + '</div>' +
             schoolsHtml +
-            '<details style="margin-top:2px"><summary class="sub" style="cursor:pointer">聚落词库（' + world.Lexicon.filter(function (e) { return e.SettlementId === s.Id; }).length + ' 条）</summary><div class="word-grid">' + entries + '</div></details>';
+            '<details id="settlement-lexicon"' + (lexiconWasOpen ? ' open' : '') + ' style="margin-top:2px"><summary class="sub" style="cursor:pointer">聚落词库（' + world.Lexicon.filter(function (e) { return e.SettlementId === s.Id; }).length + ' 条）</summary><div class="word-grid">' + entries + '</div></details>';
     }
 
     // ---------- 重要事件判定与弹窗 ----------
@@ -2871,6 +3634,18 @@
     })();
 
     installMapControls();
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="game-mode"]'), function (radio) {
+        radio.onchange = function () {
+            updateModeUI();
+            loadSites();
+        };
+    });
+    $('tutorial-next').onclick = tutorialNext;
+    $('tutorial-action').onclick = tutorialRunAction;
+    $('tutorial-skip').onclick = function () { finishTutorial(true); };
+    window.addEventListener('resize', function () {
+        if (tutorialRuntime && tutorialRuntime.active) tutorialTick();
+    });
     $('btn-menu-new').onclick = openNewGamePanel;
     $('btn-menu-load').onclick = openLoadPanel;
     $('btn-new-back').onclick = openMainMenu;
