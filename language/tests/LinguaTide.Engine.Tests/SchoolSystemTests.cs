@@ -1057,6 +1057,46 @@ namespace LinguaTide.Engine.Tests
         }
 
         [Fact]
+        public void Develop_Pulpit_IsPerSchool_NotPerSettlement()
+        {
+            var world = Engine.NewWorld(new NewWorldOptions
+            {
+                Seed = "v113-pulpit-per-school",
+                EnableAiSchools = false,
+                EnablePolitics = false,
+                PlayerDoctrine = DoctrineCode.TongWen
+            });
+            var service = new SchoolService(Engine.Config);
+            var acts = new SchoolActService(Engine.Config, service);
+            School player = service.GetPlayerSchool(world);
+            School rival = service.CreateAiSchool(world, DoctrineCode.BaoYu, player.StartSettlementId, "讲坛对照派");
+            Assert.NotNull(rival);
+            player.Standing = 30;
+            rival.Standing = 30;
+
+            int start = player.StartSettlementId;
+            int site = world.Routes
+                .Where(r => r.FromSettlementId == start || r.ToSettlementId == start)
+                .Select(r => r.FromSettlementId == start ? r.ToSettlementId : r.FromSettlementId)
+                .First(id => id != start && !world.Houses.Any(h => h.SettlementId == id && h.State != HouseState.Destroyed));
+
+            var first = acts.Develop(player, world, "pulpit", site);
+            Assert.True(first.Success, first.Message);
+            Assert.Equal(1, world.Houses.Count(h => h.SettlementId == site && h.IsPulpit && h.State != HouseState.Destroyed));
+
+            // 回归点：他派在同一聚落仍可设自己的讲坛（此前被按聚落全局冷却 DEV_PULPIT 锁死 999 年）
+            var second = acts.Develop(rival, world, "pulpit", site);
+            Assert.True(second.Success, second.Message);
+            Assert.Equal(2, world.Houses.Count(h => h.SettlementId == site && h.IsPulpit && h.State != HouseState.Destroyed));
+            Assert.True(world.Cooldowns == null || !world.Cooldowns.ContainsKey("DEV_PULPIT:" + site));
+
+            // 同派重复设坛仍被拒
+            var dup = acts.Develop(player, world, "pulpit", site);
+            Assert.False(dup.Success);
+            Assert.Equal("ALREADY_PULPIT", dup.Code);
+        }
+
+        [Fact]
         public void Exclusive_SpendsStanding_AndRequiresEra()
         {
             var world = NewPlayerWorld("v113-excl", DoctrineCode.TongWen);

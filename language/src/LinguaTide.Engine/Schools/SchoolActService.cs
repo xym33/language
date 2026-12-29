@@ -115,12 +115,16 @@ namespace LinguaTide.Engine.Schools
                     }
                 case "pulpit": // 设讲坛（B类·一次性建成后持续）：名望 4，建 2 年，不占讲舍位、只能讲学
                     {
+                        // v1.13：讲坛按学派独立——同一聚落不同学派可各设一座；只用 House 记录判定本派是否已设，
+                        // 不再使用按聚落全局加锁的 DEV_PULPIT 冷却（否则一派设坛会锁死其他学派 999 年）。
+                        bool ownPulpitHere = world.Houses.Any(h => h.SchoolId == school.Id
+                            && h.SettlementId == settlementId && h.IsPulpit && h.State != HouseState.Destroyed);
+                        if (ownPulpitHere)
+                            return PlayerCommandResult.Fail("ALREADY_PULPIT", "本派在该聚落已设过讲坛");
                         if (HasHouseAt(world, school.Id, settlementId))
                             return PlayerCommandResult.Fail("HAS_HOUSE", "该聚落已有本派院舍，无需设讲坛");
                         if (school.Standing < 4)
                             return PlayerCommandResult.Fail("STANDING_TOO_LOW", "名望不足 4");
-                        if (OnCooldown(world, world.Year, CooldownKey("DEV_PULPIT", settlementId), 999))
-                            return PlayerCommandResult.Fail("ALREADY_PULPIT", "该聚落已设过讲坛");
                         bool adjacent = IsAdjacentToOwnHouse(world, school.Id, settlementId);
                         if (!adjacent)
                             return PlayerCommandResult.Fail("NOT_ADJACENT", "讲坛只能设在已建舍聚落的相邻/通路直达聚落");
@@ -136,7 +140,6 @@ namespace LinguaTide.Engine.Schools
                             CompleteYear = world.Year + 2,
                             IsPulpit = true
                         });
-                        MarkCooldown(world, world.Year, CooldownKey("DEV_PULPIT", settlementId));
                         _schools.AddEvent(world, world.Year, "DEVELOPED",
                             school.Name + " 在 " + st.Name + " 设立讲坛（名望 −4，2 年建成）", school.Id, settlementId);
                         return PlayerCommandResult.Ok("DEVELOPED", "已设讲坛：2 年建成，不占讲舍位、建成后可在该聚落讲学（以讲学积累支持，之后可升格为正式书院）");

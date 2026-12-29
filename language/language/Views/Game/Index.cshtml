@@ -2787,10 +2787,10 @@
                 const cdRally = cdLeft('DEV_RALLY:' + sel.Id, 5);
                 const cdBook = cdLeft('DEV_BOOK:' + sel.Id, 5);
                 const cdNotes = cdLeft('DEV_NOTES:' + sel.Id, 3);
-                const pulpitUsed = cdUsed('DEV_PULPIT:' + sel.Id);
+                const pulpitUsed = world.Houses.some(function (h) { return h.SchoolId === p.Id && h.SettlementId === sel.Id && h.IsPulpit && h.State !== 'Destroyed'; });
                 const okPulpit = !selHasOwnHouse && !pulpitUsed && selAdjToOwnHouse && p.Standing >= 4;
-                const whyPulpit = selHasOwnHouse ? '该聚落已有本派院舍，无需设讲坛。'
-                    : pulpitUsed ? '该聚落已设过讲坛（每聚落限一次）。'
+                const whyPulpit = pulpitUsed ? '本派在该聚落已设过讲坛（不同学派可各设一座）。'
+                    : selHasOwnHouse ? '该聚落已有本派院舍，无需设讲坛。'
                         : !selAdjToOwnHouse ? '讲坛只能设在“已建舍聚落”的相邻/通路直达聚落。'
                             : p.Standing < 4 ? '名望不足 4（当前 ' + Number(p.Standing).toFixed(1) + '）。' : '';
                 const cdTour = cdLeft('DEV_TOUR:' + p.Id, 5);
@@ -2810,8 +2810,8 @@
                     actBtn('data-act2="Develop:notes"', '收录讲义' + (cdNotes > 0 ? '（冷却 ' + cdNotes + ' 年）' : ''),
                         '收录讲义：该聚落本派支持 +0.5、名望 +0.5。需该聚落已有本派院舍；同聚落冷却 3 年；消耗 1 行动点。',
                         devOpt(selHasOwnHouse && cdNotes === 0, !selHasOwnHouse ? '该聚落没有本派院舍。' : '同聚落冷却剩余 ' + cdNotes + ' 年。'));
-                const bBtns = actBtn('data-act2="Develop:pulpit"', '设讲坛' + (pulpitUsed ? '（已设）' : ''),
-                        '设讲坛：名望 −4；在“邻接本派已有院舍”的聚落建一座临时讲坛，2 年建成，不占讲舍位、只能讲学（靠讲学把支持养起来，之后可建正式书院）。该聚落不能已有本派院舍，每聚落限一次；消耗 1 行动点。',
+                const bBtns = actBtn('data-act2="Develop:pulpit"', '设讲坛' + (pulpitUsed ? '（本派已设）' : ''),
+                        '设讲坛：名望 −4；在“邻接本派已有院舍”的聚落建一座临时讲坛，2 年建成，不占讲舍位、只能讲学（靠讲学把支持养起来，之后可建正式书院）。该聚落不能已有本派院舍或本派讲坛；讲坛按学派独立，不同学派可在同一聚落各设一座；消耗 1 行动点。',
                         devOpt(okPulpit, whyPulpit)) +
                     actBtn('data-act2="Develop:tour"', '巡回讲学' + (cdTour > 0 ? '（冷却 ' + cdTour + ' 年）' : ''),
                         '巡回讲学：以所选聚落为中心，向其邻接聚落（至多 3 个）各加 1 支持。全局冷却 5 年；消耗 1 行动点。',

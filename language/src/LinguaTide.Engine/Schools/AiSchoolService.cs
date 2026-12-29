@@ -356,6 +356,9 @@ namespace LinguaTide.Engine.Schools
                     bool hasOwnHouseHere = world.Houses.Any(h => h.SchoolId == school.Id && h.SettlementId == site.Id
                         && h.State != HouseState.Destroyed && !h.IsPulpit);
                     if (hasOwnHouseHere) continue;
+                    // v1.13：讲坛按学派独立，判定本派在该聚落是否已有讲坛（而非按聚落全局冷却）。
+                    bool hasOwnPulpitHere = world.Houses.Any(h => h.SchoolId == school.Id
+                        && h.SettlementId == site.Id && h.IsPulpit && h.State != HouseState.Destroyed);
                     // ---- 正式书院 ----
                     int lecture = _schools.LectureSlotCount(world, site.Id);
                     bool allowed = _schools.Support(world, school.Id, site.Id) >= _schools.Conf.BuildMinSupport
@@ -365,10 +368,8 @@ namespace LinguaTide.Engine.Schools
                     if (lecture < _schools.Conf.LectureSlots && allowed)
                     {
                         // 已设讲坛的聚落：把讲坛升格为正式书院（建书院时会拆掉讲坛），给一点加分优先处理。
-                        bool ownPulpitHere = world.Houses.Any(h => h.SchoolId == school.Id
-                            && h.SettlementId == site.Id && h.IsPulpit && h.State != HouseState.Destroyed);
                         double academyScore = Clamp(ExpansionScore(world, school, site.Id)
-                            + (ownPulpitHere ? 0.20 : 0.0), 0.0, 0.95);
+                            + (hasOwnPulpitHere ? 0.20 : 0.0), 0.0, 0.95);
                         if (academyScore >= 0.06)
                             result.Add(new DecisionCandidate
                             {
@@ -379,10 +380,8 @@ namespace LinguaTide.Engine.Schools
                                 Class = DecisionClass.Open
                             });
                     }
-                    // ---- 讲坛（无本派院舍、与现有院舍相邻、未设过）----
-                    bool pulpitUsed = world.Cooldowns != null
-                        && world.Cooldowns.ContainsKey("DEV_PULPIT:" + site.Id);
-                    if (!pulpitUsed && school.Standing >= 4.0
+                    // ---- 讲坛（无本派院舍与讲坛、与现有院舍相邻）----
+                    if (!hasOwnPulpitHere && school.Standing >= 4.0
                         && AdjacentToOwnHouse(world, school.Id, site.Id))
                     {
                         double pulpitScore = Clamp(0.75 * ExpansionScore(world, school, site.Id) + 0.05, 0.06, 0.90);
