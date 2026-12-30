@@ -47,12 +47,9 @@ namespace language.Controllers
                 int? startId = null;
                 if (body["startSettlementId"] != null && body["startSettlementId"].Type != JTokenType.Null)
                     startId = (int)body["startSettlementId"];
-                WorldChallengeCode challenge;
-                if (!Enum.TryParse((string)body["challenge"] ?? "Free", true, out challenge))
-                    return Error("未知世界挑战");
                 bool overwrite = body["overwrite"] != null && (bool)body["overwrite"];
                 GameSession session = App.CreateSession(seed, doctrine, startId,
-                    (string)body["schoolName"], challenge, (string)body["saveName"], overwrite);
+                    (string)body["schoolName"], WorldChallengeCode.Free, (string)body["saveName"], overwrite);
                 return Ok(new { sessionId = session.SessionId });
             }
             catch (Exception ex)

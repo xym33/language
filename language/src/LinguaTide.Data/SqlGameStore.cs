@@ -918,7 +918,8 @@ namespace LinguaTide.Data
                     Add(command, "@player", school.IsPlayer);
                     Add(command, "@status", school.Status.ToString());
                     Add(command, "@noHouse", school.NoHouseYears);
-                    Add(command, "@lastChange", school.LastDoctrineChangeYear.HasValue ? (object)school.LastDoctrineChangeYear.Value : DBNull.Value);
+                    // 学派改宗在 v1.13 已去除；LastDoctrineChangeYear 列保留（兼容旧库），一律写入 NULL。
+                    Add(command, "@lastChange", DBNull.Value);
                     command.ExecuteNonQuery();
                 }
             }

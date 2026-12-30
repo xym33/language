@@ -162,6 +162,24 @@ namespace LinguaTide.Engine.Configuration
         [JsonProperty("vassalStrengthRatio")] public double VassalStrengthRatio { get; set; }
         [JsonProperty("peaceClauseYears")] public int PeaceClauseYears { get; set; }
         [JsonProperty("clauseBreachRelationPenalty")] public double ClauseBreachRelationPenalty { get; set; }
+        // v1.13 国策实施细则：任期、切换冷却、落地门槛、增量数值（见 7.7.9 国策）。
+        [JsonProperty("policyTermYears")] public int PolicyTermYears { get; set; }
+        [JsonProperty("policySwitchCooldownYears")] public int PolicySwitchCooldownYears { get; set; }
+        [JsonProperty("policyMinLegitimacy")] public double PolicyMinLegitimacy { get; set; }
+        [JsonProperty("policyRitualLoyalty")] public double PolicyRitualLoyalty { get; set; }
+        [JsonProperty("policyRitualFirstGain")] public double PolicyRitualFirstGain { get; set; }
+        [JsonProperty("policyReliefLoyalty")] public double PolicyReliefLoyalty { get; set; }
+        [JsonProperty("policyReliefTension")] public double PolicyReliefTension { get; set; }
+        [JsonProperty("policyRearmLoyalty")] public double PolicyRearmLoyalty { get; set; }
+        [JsonProperty("policyRearmTension")] public double PolicyRearmTension { get; set; }
+        [JsonProperty("policyRearmMilitaryMul")] public double PolicyRearmMilitaryMul { get; set; }
+        [JsonProperty("policyRearmExhaustionCut")] public int PolicyRearmExhaustionCut { get; set; }
+        [JsonProperty("policyRearmLegitimacy")] public double PolicyRearmLegitimacy { get; set; }
+        [JsonProperty("policyReformLoyalty")] public double PolicyReformLoyalty { get; set; }
+        [JsonProperty("policyReformTension")] public double PolicyReformTension { get; set; }
+        [JsonProperty("policyReformLegitimacy")] public double PolicyReformLegitimacy { get; set; }
+        [JsonProperty("policyReformAdminRatio")] public double PolicyReformAdminRatio { get; set; }
+        [JsonProperty("policyOfficialSchoolRatio")] public double PolicyOfficialSchoolRatio { get; set; }
     }
 
     public sealed class DecisionConf
@@ -199,6 +217,8 @@ namespace LinguaTide.Engine.Configuration
         [JsonProperty("commissionCapacityBonus")] public int CommissionCapacityBonus { get; set; }
         [JsonProperty("maxSchools")] public int MaxSchools { get; set; }
         [JsonProperty("houseBuildYears")] public int HouseBuildYears { get; set; }
+        /// <summary>v1.13：院舍扩建/升级工期（年）：书院→印坊、印坊→电台。</summary>
+        [JsonProperty("houseUpgradeYears")] public int HouseUpgradeYears { get; set; }
         [JsonProperty("lectureSlots")] public int LectureSlots { get; set; }
         [JsonProperty("mediaSlots")] public int MediaSlots { get; set; }
         [JsonProperty("housePopulationMin")] public int HousePopulationMin { get; set; }
@@ -210,6 +230,8 @@ namespace LinguaTide.Engine.Configuration
         [JsonProperty("supportTranslateGain")] public double SupportTranslateGain { get; set; }
         [JsonProperty("supportNoHouse")] public double SupportNoHouse { get; set; }
         [JsonProperty("supportIdleHouse")] public double SupportIdleHouse { get; set; }
+        /// <summary>v1.13：闲置院舍的自动支持增长天花板——支持 ≥ 此值后不再自动增长（仍可靠行动/制度推高）。</summary>
+        [JsonProperty("supportIdleHouseCap")] public double SupportIdleHouseCap { get; set; }
         [JsonProperty("supportSuppressed")] public double SupportSuppressed { get; set; }
         [JsonProperty("supportMartyrGain")] public double SupportMartyrGain { get; set; }
         [JsonProperty("supportMartyrCap")] public double SupportMartyrCap { get; set; }

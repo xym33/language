@@ -44,7 +44,8 @@ namespace LinguaTide.Engine.Archives
                     s.Name + "(" + s.Doctrine + "," + s.Standing.ToString("0.#") + "名望," +
                     world.Houses.Count(h => h.SchoolId == s.Id && h.State != HouseState.Destroyed) + "院舍)"));
             string language = BuildLanguageIndex(world);
-            var events = MajorEvents(world, world.Year - 50, world.Year).Take(3).ToList();
+            var events = MajorEventList(world).Where(e => e.Year > world.Year - 50 && e.Year <= world.Year)
+                .Select(e => e.Year + " " + e.Title).ToList();
             if (events.Count == 0) events.Add("本 50 年无重大事件");
             return new WorldSummary
             {
@@ -99,11 +100,152 @@ namespace LinguaTide.Engine.Archives
             return active.Select(s => find(s.Id)).Distinct().Count();
         }
 
-        private IEnumerable<string> MajorEvents(WorldState world, int fromYear, int toYear)
+        /// <summary>
+        /// v1.12：档案「重大事件」汇总。规则：
+        /// 1) 战争只在 WAR_ENDED 那一条写出结果（结局、领土变化、附加条款），宣战与逐场战役不再单列；
+        /// 2) 所有政权/领土变化（灭国、附庸化、割地、迁都、政变、独立、并入附庸、宗主灭亡释放附庸）按时间顺序全部列出，且不重复；
+        /// 3) 战争导致的领土变化只写在对应战争那一条，不再另列 SETTLEMENT_CEDED / VASSALIZED / POLITY_ANNEXED / PEACE_TERMS_SIGNED / VASSAL_INDEPENDENCE（按事件自带的"战争#ID"归属）。
+        /// </summary>
+        private List<WorldEvent> MajorEventList(WorldState world)
         {
-            return world.Events.Where(e => e.Year > fromYear && e.Year <= toYear)
-                .OrderByDescending(EventWeight).ThenBy(e => e.Year).ThenBy(e => e.Id)
-                .Select(e => e.Year + " " + e.Title);
+            var result = new List<WorldEvent>();
+            var seen = new HashSet<string>();
+            foreach (var e in world.Events)
+            {
+                if (e.EventType == "WAR_ENDED")
+                {
+                    result.Add(new WorldEvent
+                    {
+                        Id = e.Id, Year = e.Year, EventType = e.EventType,
+                        Title = WarOutcomeLine(world, e, DeclarationTextOf(world, e)),
+                        Description = e.Description, PolityId = e.PolityId, SettlementId = e.SettlementId
+                    });
+                    continue;
+                }
+                if (!IsMajorNonWar(e)) continue;
+                if (IsWarOwned(world, e)) continue;
+                // 和约灭国已在 WAR_ENDED（结局：灭国）里写明，不再单列 POLITY_ANNEXED；非战争的合并/受降仍保留
+                if (e.EventType == "POLITY_ANNEXED" && (e.Description ?? "").IndexOf("和约灭国", StringComparison.Ordinal) >= 0) continue;
+                string key = e.EventType + "|" + e.Year + "|" + e.Id;
+                if (!seen.Add(key)) continue;
+                result.Add(e);
+            }
+            return result.OrderBy(e => e.Year).ThenBy(e => e.Id).ToList();
+        }
+
+        /// <summary>判断事件是否由和约/战争结算产生（自带"战争#ID"标记且该战争存在）：是则其领土/条款变化只在 WAR_ENDED 那条写。</summary>
+        private static bool IsWarOwned(WorldState world, WorldEvent e)
+        {
+            string tag = WarTagOf(e);
+            if (tag == null) return false;
+            int warId;
+            if (!int.TryParse(tag.Substring(4), out warId)) return false;
+            return world.Wars.Any(w => w.Id == warId);
+        }
+
+        /// <summary>提取事件的"战争#ID"标记（PayloadJson 或 Description 前缀）；无标记返回 null。</summary>
+        private static string WarTagOf(WorldEvent e)
+        {
+            string p = e.PayloadJson ?? "";
+            if (p.StartsWith("战争#")) return p;
+            string d = e.Description ?? "";
+            int bar = d.IndexOf('|');
+            if (bar > 0 && d.Substring(0, bar).StartsWith("战争#")) return d.Substring(0, bar);
+            return null;
+        }
+
+        private static int WarIdOfEvent(WorldEvent endedEvent)
+        {
+            // WAR_ENDED.Title = "战争 #ID 结束: 状态"
+            string t = endedEvent.Title ?? "";
+            int at = t.IndexOf('#');
+            if (at < 0) return 0;
+            int start = at + 1, end = start;
+            while (end < t.Length && char.IsDigit(t[end])) end++;
+            int id;
+            return int.TryParse(t.Substring(start, end - start), out id) ? id : 0;
+        }
+
+        /// <summary>是否属于「重大事件」：政权/领土变化事件 + 少量高权重非战争事件；战争、战斗、和约条款/割让等交由战争那条汇总。</summary>
+        private static bool IsMajorNonWar(WorldEvent e)
+        {
+            switch (e.EventType)
+            {
+                // 政权/领土变化（全部列出，按年排序）。POLITY_ANNEXED 已由 WAR_ENDED 的"灭国"结果涵盖，不再单列；POLITY_COLLAPSED 保留以记录原因（全境被占/首都沦陷/宗主吞并等）。
+                case "SETTLEMENT_CEDED":
+                case "POLITY_COLLAPSED":
+                case "VASSALIZED":
+                case "VASSAL_ANNEXED":
+                case "VASSAL_INDEPENDENCE":
+                case "VASSAL_RELEASED":
+                case "SETTLEMENT_INDEPENDENCE":
+                case "COUP":
+                case "CAPITAL_RELOCATED":
+                case "STATE_CULTURE_CHANGE":
+                    return true;
+                // 非战争但保留的高权重事件
+                case "SCHISM":
+                case "MARTYR":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>取某场战争对应的宣战事件文本（"甲 向 乙 宣战（理由）"）。</summary>
+        private static string DeclarationTextOf(WorldState world, WorldEvent ended)
+        {
+            int warId = WarIdOfEvent(ended);
+            WorldEvent decl = world.Events.FirstOrDefault(x => x.EventType == "WAR_DECLARED"
+                && (x.PayloadJson ?? "") == "战争#" + warId);
+            return decl != null ? decl.Title : "战争 #" + warId;
+        }
+
+        /// <summary>把 WAR_ENDED 汇总成一行带结果的说明：战争谁对谁 + 结局（白和/胜方/附庸化/灭国/独立/割地）+ 附加条款。</summary>
+        private static string WarOutcomeLine(WorldState world, WorldEvent e, string declaration)
+        {
+            string[] parts = (e.PayloadJson ?? "").Split('|');
+            string kind = parts.Length > 0 ? parts[0] : "";
+            string winner = parts.Length > 1 ? parts[1] : "";
+            string loser = parts.Length > 2 ? parts[2] : "";
+            string flags = parts.Length > 3 ? parts[3] : "";
+            string changes = parts.Length > 4 ? parts[4] : "";
+            int warId = WarIdOfEvent(e);
+            // 本场战争的和约条款（PEACE_TERMS_SIGNED 已按战争归属；Description = "战争#ID|条款码；持续至第 N 年"）
+            var clauseEvent = world.Events.FirstOrDefault(x => x.EventType == "PEACE_TERMS_SIGNED"
+                && WarTagOf(x) == "战争#" + warId);
+            string clauses = clauseEvent != null ? ClauseTextOf(clauseEvent) : "";
+            // 割地摘要：把"聚落 #4（西原）割让给 北原国"压缩为聚落名（西原）
+            var cededClauses = world.Events.Where(x => x.EventType == "SETTLEMENT_CEDED" && WarTagOf(x) == "战争#" + warId)
+                .OrderBy(x => x.SettlementId ?? 0).Select(x => ShortCedeText(x.Title)).ToList();
+            string sb = declaration + " 结局：" + kind;
+            if (kind == "附庸化" && !string.IsNullOrEmpty(loser)) sb += "，" + loser + " 成为 " + winner + " 的附庸";
+            else if (kind == "灭国" && !string.IsNullOrEmpty(loser)) sb += "，" + winner + " 灭 " + loser;
+            else if (kind == "独立战争" && !string.IsNullOrEmpty(winner)) sb += "，" + winner + " 独立";
+            else if (!string.IsNullOrEmpty(winner)) sb += "，" + winner + " 胜";
+            if (kind == "白和" || kind == "停战") sb += "，占领归还";
+            if (flags.IndexOf("CEDE", StringComparison.Ordinal) >= 0 && kind != "灭国" && cededClauses.Count > 0)
+                sb += "；割地：" + string.Join("、", cededClauses);
+            if (!string.IsNullOrEmpty(clauses)) sb += "；附加条款：" + clauses;
+            return sb;
+        }
+
+        /// <summary>"聚落 #4（西原）割让给 北原国" → "西原"。</summary>
+        private static string ShortCedeText(string title)
+        {
+            if (string.IsNullOrEmpty(title)) return "";
+            int l = title.IndexOf('（'), r = title.IndexOf('）');
+            if (l >= 0 && r > l) return title.Substring(l + 1, r - l - 1);
+            return title;
+        }
+
+        /// <summary>把 PEACE_TERMS_SIGNED.Description 的"战争#ID|条款码；持续至第 N 年"转成中文"条款码（持续至第 N 年）"。</summary>
+        private static string ClauseTextOf(WorldEvent clauseEvent)
+        {
+            string d = clauseEvent.Description ?? "";
+            int bar = d.IndexOf('|');
+            if (bar >= 0) d = d.Substring(bar + 1);
+            return d;
         }
 
         private static int EventWeight(WorldEvent e)
@@ -176,15 +318,21 @@ namespace LinguaTide.Engine.Archives
                     }
                     case DoctrineCode.BaoYu:
                     {
+                        // v1.13 重写（8.2 保育判据）：从“档案词形留存 + 政权引用”改为
+                        //   “降低他国语言对本国的影响” —— 结业时本派守住的聚落数 ≥ N（本派仍在其生效：ConserveGuard 有效
+                        //    或该聚落本派支持 ≥ 30 且未被外来词形同化），且档案词形留存 ≥ 8。
                         int archiveForms = PlayerArchiveFormsCurrent(world, player);
+                        int guarded = World_GuardedSettlements(world, player);
                         bool cited = world.Polities.Any(p => p.AdoptedSchoolId == player.Id)
                             || world.Events.Any(e => e.EventType == "CANON_ADOPTED" && e.Title != null
                                 && e.Title.Contains(player.Name))
                             || world.SchoolAchievements.Any(a => a.SchoolId == player.Id
                                 && a.Code.Contains("ARCHIVE"));
-                        claim = archiveForms >= 8 && cited;
-                        rule = "保育：档案中 ≥8 个记录词形仍在原聚落，且政权引用过档案";
-                        evidence = "仍在原聚落的档案词形 " + archiveForms + "，政权引用=" + (cited ? "是" : "否");
+                        // 结业时仍被本派守住的聚落（外来采纳被压低 或 本派支持成势）
+                        claim = guarded >= 4 || (guarded >= 2 && archiveForms >= 8);
+                        rule = "保育：结业时守住 ≥4 个聚落（降低他国语言影响：外来采纳被本派压低或本派支持成势），或守住 ≥2 个且档案词形留存 ≥8";
+                        evidence = "守住聚落 " + guarded + "，档案词形仍在原聚落 " + archiveForms
+                            + "，政权引用=" + (cited ? "是" : "否");
                         break;
                     }
                     case DoctrineCode.TongYi:
@@ -229,17 +377,11 @@ namespace LinguaTide.Engine.Archives
                     }
                 heritage = pairs.Count == 0 ? 0 : heritage / pairs.Count;
             }
-            var challenge = EvaluateChallenge(world);
             string outcome, comment;
             if (claim && survived)
             {
                 outcome = "成说";
                 comment = "你的话成了这个世界的规矩";
-            }
-            else if (!claim && challenge.Met && world.Challenge != WorldChallengeCode.Free)
-            {
-                outcome = "世界自己长成了";
-                comment = "你输了，可你要的世界以另一种方式到了";
             }
             else if (survived)
             {
@@ -269,68 +411,6 @@ namespace LinguaTide.Engine.Archives
                 MaxFormSettlements = maxSpread,
                 Outcome = outcome,
                 Comment = comment,
-                Challenge = world.Challenge,
-                ChallengeMet = challenge.Met,
-                ChallengeDetail = challenge.Detail
-            };
-        }
-
-        private sealed class ChallengeResult
-        {
-            public bool Met { get; set; }
-            public string Detail { get; set; }
-        }
-
-        private ChallengeResult EvaluateChallenge(WorldState world)
-        {
-            var active = world.Settlements.Where(s => s.Status == SettlementStatus.Active)
-                .OrderBy(s => s.Id).ToList();
-            if (world.Challenge == WorldChallengeCode.Free)
-                return new ChallengeResult { Met = true, Detail = "自由模式：不设世界挑战" };
-            if (world.Challenge == WorldChallengeCode.ShuTongWen)
-            {
-                int min = 100;
-                for (int i = 0; i < active.Count; i++)
-                    for (int j = i + 1; j < active.Count; j++)
-                        min = Math.Min(min, Effective(world, active[i].Id, active[j].Id));
-                return new ChallengeResult
-                {
-                    Met = min >= 80,
-                    Detail = "所有仍存在聚落两两有效互通度最低 " + min + "（目标 ≥80）"
-                };
-            }
-            if (world.Challenge == WorldChallengeCode.BabelTower)
-            {
-                for (int i = 0; i < active.Count; i++)
-                    for (int j = i + 1; j < active.Count; j++)
-                        for (int k = j + 1; k < active.Count; k++)
-                            if (Effective(world, active[i].Id, active[j].Id) <= 50
-                                && Effective(world, active[i].Id, active[k].Id) <= 50
-                                && Effective(world, active[j].Id, active[k].Id) <= 50)
-                                return new ChallengeResult
-                                {
-                                    Met = true,
-                                    Detail = "存在 3 个两两有效互通度 ≤50 的聚落：" +
-                                        active[i].Name + "、" + active[j].Name + "、" + active[k].Name
-                                };
-                return new ChallengeResult
-                {
-                    Met = false,
-                    Detail = "尚无 3 个两两有效互通度 ≤50 的聚落"
-                };
-            }
-            var core = world.Meanings.Where(m => m.IsCore).ToList();
-            int divergent = 0;
-            foreach (var meaning in core)
-            {
-                int forms = active.SelectMany(s => world.Lexicon.Where(e => e.SettlementId == s.Id
-                    && e.MeaningId == meaning.Id).Select(e => e.CurrentForm)).Distinct().Count();
-                if (forms >= 3) divergent++;
-            }
-            return new ChallengeResult
-            {
-                Met = divergent >= 10,
-                Detail = "20 个核心词中有 3 种以上当前词形的词数 " + divergent + "（目标 ≥10）"
             };
         }
 
@@ -349,8 +429,7 @@ namespace LinguaTide.Engine.Archives
                 ActiveSchools = world.Schools.Count(s => s.Status == SchoolStatus.Active),
                 ActivePolities = world.Polities.Count(p => p.Status == PolityStatus.Active),
                 ActiveWars = world.Wars.Count(w => w.State == WarState.Active),
-                MajorEvents = world.Events.OrderByDescending(EventWeight).ThenBy(e => e.Year)
-                    .Take(30).Select(e => e.Year + " " + e.Title).ToList(),
+                MajorEvents = MajorEventList(world).Select(e => e.Year + " " + e.Title).ToList(),
                 DecisionLogCount = world.AIDecisionLogs.Count,
                 DecisionLogSamples = world.AIDecisionLogs.OrderByDescending(l => l.Year)
                     .Take(20).Select(l => l.Year + " " + l.StageCode + "/" + l.DecisionCode +
@@ -418,6 +497,25 @@ namespace LinguaTide.Engine.Archives
             var canon = _schools.GetCurrentCanon(world, player.Id);
             if (canon == null) return 0;
             return canon.Forms.Max(f => FormSettlementCount(world, f.MeaningId, f.Form));
+        }
+
+        /// <summary>v1.13 保育判据：结业时被本派“守住”（外来影响被压低）的聚落数。
+        /// 口径：该聚落有本派未毁院舍（含地下），且（本派外来守御效果有效 或 该聚落本派支持 ≥ 30）。</summary>
+        private int World_GuardedSettlements(WorldState world, School player)
+        {
+            var hasHouse = new HashSet<int>(world.Houses
+                .Where(h => h.SchoolId == player.Id && h.State != HouseState.Destroyed)
+                .Select(h => h.SettlementId));
+            int count = 0;
+            foreach (var st in world.Settlements.Where(s => s.Status == SettlementStatus.Active))
+            {
+                if (!hasHouse.Contains(st.Id)) continue;
+                bool guardActive = ExclusiveEffectService.Active(world, ExclusiveEffectService.ConserveGuard, world.Year)
+                    .Any(e => e.TargetId == st.Id && e.SchoolId == player.Id);
+                double support = _schools.Support(world, player.Id, st.Id);
+                if (guardActive || support >= 30) count++;
+            }
+            return count;
         }
 
         private int PlayerArchiveFormsCurrent(WorldState world, School player)

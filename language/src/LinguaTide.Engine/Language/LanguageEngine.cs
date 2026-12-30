@@ -101,70 +101,188 @@ namespace LinguaTide.Engine.Language
                 world.Era = era;
                 AddEvent(world, year, "ERA", "进入" + EraName(world.Era), null, null);
             }
-            var concepts = _config.Concepts.Where(c => c.UnlockYear == year).OrderBy(c => c.Id).ToList();
-            if (concepts.Count == 0) return;
+            // v1.13：概念分两类。
+            //   ① 时代概念：所属时代到来后，所有活跃聚落各自造词（不再要求院舍条件）；
+            //      `requiresHouse` 字段仍保留、若配置了就按院舍条件过滤（默认不配置）。
+            //   ② 地形概念：与时代无关，只在该地形的聚落出现，按 yearly TerrainChance 随机触发；
+            //      出现的聚落直接造出该词（首年即生成，不强求院舍）。
+            var eraConcepts = _config.Concepts
+                .Where(c => !c.Terrain.HasValue && c.UnlockYear <= year && (int)c.Era <= (int)world.Era)
+                .OrderBy(c => c.UnlockYear).ThenBy(c => c.Id).ToList();
 
-            foreach (var concept in concepts)
+            foreach (var concept in eraConcepts)
             {
-                world.Meanings.Add(new WorldMeaning
+                var eligible = world.Settlements
+                    .Where(s => s.Status == SettlementStatus.Active)
+                    .Where(s => CanFormConcept(world, s, concept))
+                    .OrderBy(s => s.Id).ToList();
+                if (eligible.Count == 0) continue;
+
+                // 概念定义全局只登记一次，时代取配置里的所属时代（不随顺延年份漂移）。
+                var meaning = world.Meanings.FirstOrDefault(m => m.Id == concept.Id);
+                if (meaning == null)
                 {
-                    Id = concept.Id,
-                    Code = concept.Code,
-                    Name = concept.Name,
-                    IsCore = false,
-                    EraUnlocked = (int)world.Era,
-                    ProtoTokens = new List<string>()
-                });
-
-                foreach (var settlement in world.Settlements
-                    .Where(s => s.Status == SettlementStatus.Active).OrderBy(s => s.Id))
-                {
-                    var candidates = WordFormationService.GenerateCandidates(
-                        world, _config, settlement, concept, world.Seed, year);
-                    var pickRng = new RandStream(world.Seed, "LANG_FORMATION",
-                        "default:" + concept.Id, settlement.Id, year);
-                    int defaultIndex = pickRng.NextInt(candidates.Count);
-
-                    for (int i = 0; i < candidates.Count; i++)
+                    meaning = new WorldMeaning
                     {
-                        var c = candidates[i];
-                        world.WordCandidates.Add(new WordCandidate
-                        {
-                            Id = world.NextCandidateId++,
-                            MeaningId = concept.Id,
-                            SettlementId = settlement.Id,
-                            Form = LanguageMath.Join(c.Tokens),
-                            FormTokens = new List<string>(c.Tokens),
-                            FormationType = c.FormationType,
-                            ComponentsJson = c.ComponentsJson,
-                            Gloss = c.Gloss,
-                            IsDefault = i == defaultIndex,
-                            CreatedYear = year,
-                            State = i == defaultIndex ? "Default" : "Candidate"
-                        });
-                    }
-
-                    var chosen = candidates[defaultIndex];
-                    var entry = new LexiconEntry
-                    {
-                        SettlementId = settlement.Id,
-                        MeaningId = concept.Id,
-                        FormTokens = new List<string>(chosen.Tokens),
-                        CurrentForm = LanguageMath.Join(chosen.Tokens),
-                        UpdatedYear = year,
-                        UpdatedCause = "SELECT_DEFAULT",
-                        FormationType = chosen.FormationType,
-                        ComponentsJson = chosen.ComponentsJson,
-                        Gloss = chosen.Gloss
+                        Id = concept.Id,
+                        Code = concept.Code,
+                        Name = concept.Name,
+                        IsCore = false,
+                        EraUnlocked = (int)concept.Era,
+                        ProtoTokens = new List<string>()
                     };
-                    world.Lexicon.Add(entry);
-                    AddHistory(world, settlement.Id, concept.Id, year,
-                        "FORMATION_" + chosen.FormationType.ToUpperInvariant(), null, null,
-                        null, entry.FormTokens, null, entry.CurrentForm,
-                        chosen.Gloss + "（系统默认候选）");
+                    world.Meanings.Add(meaning);
                 }
-                AddEvent(world, year, "NEW_CONCEPT", "新概念「" + concept.Name + "」出现", null, null);
+
+                bool anyNew = false;
+                foreach (var settlement in eligible)
+                {
+                    if (world.Lexicon.Any(e => e.SettlementId == settlement.Id && e.MeaningId == concept.Id))
+                        continue;
+                    anyNew = true;
+                    FormConceptInSettlement(world, settlement, concept, year);
+                }
+                if (anyNew)
+                {
+                    AddEvent(world, year, "NEW_CONCEPT", "新概念「" + concept.Name + "」出现", null, null);
+                }
             }
+
+            // 地形概念：与时代无关，按地形随机出现。
+            foreach (var concept in _config.Concepts
+                .Where(c => c.Terrain.HasValue).OrderBy(c => c.Id))
+            {
+                if (concept.TerrainChance <= 0) continue;
+                var activeSettlements = world.Settlements
+                    .Where(s => s.Status == SettlementStatus.Active
+                        && s.Terrain == concept.Terrain.Value)
+                    .OrderBy(s => s.Id).ToList();
+                if (activeSettlements.Count == 0) continue;
+
+                var meaning = world.Meanings.FirstOrDefault(m => m.Id == concept.Id);
+                if (meaning == null)
+                {
+                    meaning = new WorldMeaning
+                    {
+                        Id = concept.Id,
+                        Code = concept.Code,
+                        Name = concept.Name,
+                        IsCore = false,
+                        EraUnlocked = 0, // 地形概念与时代无关
+                        ProtoTokens = new List<string>()
+                    };
+                    world.Meanings.Add(meaning);
+                }
+
+                // 随机触发：每个符合条件的聚落每年一次独立判定（确定性哈希，不受遍历顺序影响）。
+                var triggered = new List<Settlement>();
+                foreach (var settlement in activeSettlements)
+                {
+                    if (world.Lexicon.Any(e => e.SettlementId == settlement.Id && e.MeaningId == concept.Id))
+                        continue;
+                    double roll = HashRng.Uniform01(world.Seed, year, "LANG_TERRAIN_CONCEPT",
+                        "terrain:" + concept.Id, settlement.Id, 0);
+                    if (roll < concept.TerrainChance)
+                        triggered.Add(settlement);
+                }
+                foreach (var settlement in triggered)
+                {
+                    FormConceptInSettlement(world, settlement, concept, year);
+                }
+                if (triggered.Count > 0)
+                {
+                    AddEvent(world, year, "NEW_CONCEPT", "新概念「" + concept.Name + "」出现", null, null);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 概念在某聚落可成立：v1.13 起时代概念默认不要求院舍（所有活跃聚落都满足）；
+        /// 仅当配置里显式给了 requiresHouse 时才要求该聚落自身拥有对应可用院舍（Building/Destroyed/Underground 不算）。
+        /// </summary>
+        private static bool CanFormConcept(WorldState world, Settlement settlement, ConceptDef concept)
+        {
+            if (!concept.RequiresHouse.HasValue) return true;
+            HouseType need = concept.RequiresHouse.Value;
+            return world.Houses.Any(h => h.SettlementId == settlement.Id
+                && h.Type == need && h.State == HouseState.Active);
+        }
+
+        private void FormConceptInSettlement(WorldState world, Settlement settlement, ConceptDef concept, int year)
+        {
+            var candidates = WordFormationService.GenerateCandidates(
+                world, _config, settlement, concept, world.Seed, year);
+            var pickRng = new RandStream(world.Seed, "LANG_FORMATION",
+                "default:" + concept.Id, settlement.Id, year);
+            int defaultIndex = pickRng.NextInt(candidates.Count);
+
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                var c = candidates[i];
+                world.WordCandidates.Add(new WordCandidate
+                {
+                    Id = world.NextCandidateId++,
+                    MeaningId = concept.Id,
+                    SettlementId = settlement.Id,
+                    Form = LanguageMath.Join(c.Tokens),
+                    FormTokens = new List<string>(c.Tokens),
+                    FormationType = c.FormationType,
+                    ComponentsJson = c.ComponentsJson,
+                    Gloss = c.Gloss,
+                    IsDefault = i == defaultIndex,
+                    CreatedYear = year,
+                    State = i == defaultIndex ? "Default" : "Candidate"
+                });
+            }
+
+            var chosen = candidates[defaultIndex];
+            var tokens = new List<string>(chosen.Tokens);
+            string gloss = chosen.Gloss;
+
+            // v1.13：新词即时适配——本聚落当前 Active 的音变规则做一次本地音系适配。
+            var activeRules = world.Settlements.FirstOrDefault(s => s.Id == settlement.Id);
+            string adaptedBy = null;
+            if (activeRules != null)
+            {
+                foreach (var ruleState in activeRules.Rules.Where(r => r.State == RuleState.Active).OrderBy(r => r.AcquireOrder))
+                {
+                    var ruleDef = _config.SoundRules.FirstOrDefault(r => r.Id == ruleState.RuleId);
+                    if (ruleDef == null) continue;
+                    List<string> applied;
+                    if (SoundRuleEvaluator.TryApply(ruleDef, tokens,
+                        _config.Balance.Language.MinTokens, _config.Balance.Language.WordMaxTokens, out applied))
+                    {
+                        tokens = applied;
+                        adaptedBy = ruleDef.Id.ToString();
+                        break;
+                    }
+                }
+            }
+
+            var entry = new LexiconEntry
+            {
+                SettlementId = settlement.Id,
+                MeaningId = concept.Id,
+                FormTokens = tokens,
+                CurrentForm = LanguageMath.Join(tokens),
+                UpdatedYear = year,
+                UpdatedCause = "SELECT_DEFAULT",
+                FormationType = chosen.FormationType,
+                ComponentsJson = chosen.ComponentsJson,
+                Gloss = gloss
+            };
+            world.Lexicon.Add(entry);
+            AddHistory(world, settlement.Id, concept.Id, year,
+                "FORMATION_" + chosen.FormationType.ToUpperInvariant(), null, null,
+                null, entry.FormTokens, null, entry.CurrentForm,
+                gloss + (adaptedBy != null ? "（已按本地音变规则适配）" : "（系统默认候选）"));
+            if (adaptedBy != null)
+            {
+                AddHistory(world, settlement.Id, concept.Id, year, "NEW_WORD_ADAPT",
+                    null, null, chosen.Tokens, entry.FormTokens, LanguageMath.Join(chosen.Tokens), entry.CurrentForm,
+                    "新词即时适配规则 #" + adaptedBy);
+            }
+            _dirty.Add(settlement.Id);
         }
 
         private static string EraName(Era era)

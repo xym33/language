@@ -98,11 +98,12 @@ namespace LinguaTide.Engine.Tests
         [Fact]
         public void Concepts_UnlockAtYear60_WithTwoCandidates()
         {
+            // v1.13：时代概念不再要求院舍——文字时代的 7 个概念在第 60 年对所有聚落生成。
             var world = Engine.NewWorld("lang-concept-001");
             Engine.AdvanceYears(world, 60);
             Assert.Equal(Era.Script, world.Era);
             var scriptConcepts = world.Meanings.Where(m => !m.IsCore && m.EraUnlocked == (int)Era.Script).ToList();
-            Assert.Equal(3, scriptConcepts.Count);
+            Assert.Equal(7, scriptConcepts.Count); // 字 契 史 王 师 律 盟
             foreach (var s in world.Settlements)
             {
                 foreach (var c in scriptConcepts)
@@ -116,6 +117,100 @@ namespace LinguaTide.Engine.Tests
                     Assert.True(LanguageMath.IsValidTokens(entry.FormTokens, 1, 6));
                     Assert.False(string.IsNullOrEmpty(entry.FormationType));
                 }
+            }
+        }
+
+        [Fact]
+        public void EraConcept_UnlocksWithoutHouse_AllSettlements()
+        {
+            // v1.13：时代概念不再要求院舍；没有任何书院的世界在第 60 年也会对全部聚落生成文字时代概念。
+            var world = Engine.NewWorld("lang-concept-002");
+            Engine.AdvanceYears(world, 60);
+            Assert.Equal(Era.Script, world.Era);
+            Assert.Equal(7, world.Meanings.Count(m => !m.IsCore && m.EraUnlocked == (int)Era.Script));
+            var first = world.Meanings.First(m => m.Code == "script");
+            foreach (var s in world.Settlements.Where(s => s.Status == SettlementStatus.Active))
+                Assert.Contains(world.Lexicon, e => e.SettlementId == s.Id && e.MeaningId == first.Id);
+        }
+
+        [Fact]
+        public void Concept_RequiresHouse_OnlyWhenConfigured()
+        {
+            // requiresHouse 仍保留为可选条件：显式配置后，只有该聚落有对应可用院舍才会生成概念词。
+            var world = Engine.NewWorld("lang-concept-003");
+            var conf = Engine.Config.Concepts.First(c => c.Code == "script");
+            HouseType? saved = conf.RequiresHouse;
+            try
+            {
+                conf.RequiresHouse = HouseType.Academy;
+                Engine.AdvanceYears(world, 60);
+                Assert.Equal(0, world.Lexicon.Count(e => e.MeaningId == conf.Id));
+                world.Houses.Add(new House
+                {
+                    Id = world.NextHouseId++,
+                    SchoolId = 1,
+                    SettlementId = world.Settlements[0].Id,
+                    Type = HouseType.Academy,
+                    State = HouseState.Active,
+                    StartYear = 60,
+                    CompleteYear = 60
+                });
+                Engine.AdvanceYears(world, 1);
+                Assert.Contains(world.Lexicon, e => e.SettlementId == world.Settlements[0].Id
+                    && e.MeaningId == conf.Id);
+                Assert.DoesNotContain(world.Lexicon, e => e.SettlementId != world.Settlements[0].Id
+                    && e.MeaningId == conf.Id);
+            }
+            finally
+            {
+                conf.RequiresHouse = saved;
+            }
+        }
+
+        [Fact]
+        public void TerrainConcept_OnlyAppearsInMatchingTerrain_IndependentOfEra()
+        {
+            // 地形概念与时代无关：第 1 年就可能出现；且只在对应地形聚落出现（森林→Valley:波、平原:市…）。
+            var world = Engine.NewWorld("lang-terrain-001");
+            // 选一个 Valley 聚落，给它建书院也没用（地形概念不看院舍），这里只验证地形约束。
+            Settlement valley = world.Settlements.FirstOrDefault(s => s.Terrain == TerrainCode.Valley);
+            Assert.NotNull(valley);
+            // 直接跑 1 年：地形概念按 2%/年 随机，未必当年出现；跑 300 年必出现，且只落在对应地形。
+            Engine.AdvanceYears(world, 300);
+            var wave = world.Meanings.FirstOrDefault(m => m.Code == "wave");
+            Assert.NotNull(wave);
+            Assert.Equal(0, wave.EraUnlocked); // 地形概念时代为 0（与时代无关）
+            foreach (var e in world.Lexicon.Where(x => x.MeaningId == wave.Id))
+            {
+                var set = world.Settlements.First(s => s.Id == e.SettlementId);
+                Assert.Equal(TerrainCode.Valley, set.Terrain);
+            }
+        }
+
+        [Fact]
+        public void TerrainConcept_CannotFormInWrongTerrain()
+        {
+            // 地形概念只能在其配置地形上“生成”：看 FormHistory 中 FORMATION_* 的原因记录，
+            // 而不是看 Lexicon（借词/迁移会让其他地形聚落也持有该词）。
+            var world = Engine.NewWorld("lang-terrain-002");
+            Engine.AdvanceYears(world, 300);
+            var terrainByMeaning = new Dictionary<int, TerrainCode>();
+            foreach (var c in Engine.Config.Concepts.Where(c => c.Terrain.HasValue))
+            {
+                var m = world.Meanings.FirstOrDefault(x => x.Code == c.Code);
+                if (m != null) terrainByMeaning[m.Id] = c.Terrain.Value;
+            }
+            if (terrainByMeaning.Count == 0) return;
+            var formations = world.FormHistory
+                .Where(h => h.Cause != null && h.Cause.StartsWith("FORMATION_"))
+                .ToList();
+            Assert.NotEmpty(formations);
+            foreach (var h in formations)
+            {
+                TerrainCode want;
+                if (!terrainByMeaning.TryGetValue(h.MeaningId, out want)) continue;
+                var s = world.Settlements.First(x => x.Id == h.SettlementId);
+                Assert.Equal(want, s.Terrain);
             }
         }
 

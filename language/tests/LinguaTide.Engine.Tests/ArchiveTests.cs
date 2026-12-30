@@ -15,8 +15,7 @@ namespace LinguaTide.Engine.Tests
                 Seed = "archive-summary-1",
                 PlayerDoctrine = DoctrineCode.TongWen,
                 EnableAiSchools = true,
-                EnablePolitics = true,
-                Challenge = WorldChallengeCode.Watcher
+                EnablePolitics = true
             });
             engine.AdvanceYears(world, 50);
             Assert.Single(world.Summaries);

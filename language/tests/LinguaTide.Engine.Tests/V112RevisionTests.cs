@@ -420,6 +420,55 @@ namespace LinguaTide.Engine.Tests
         }
 
         [Fact]
+        public void CapitalAutonomy_CapitalZero_OccupiedOne_TempZero_AndNotChangedByReviews()
+        {
+            var world = Engine.NewWorld("v112-capital-autonomy");
+            world.PoliticsEnabled = true;
+            var svc = new PoliticsYearService(Engine.Config);
+            Polity attacker = world.Polities.OrderBy(p => p.Id).First();
+            Polity defender = world.Polities.OrderBy(p => p.Id).Skip(1).First();
+            var members = world.Settlements.Where(s => s.PolityId == defender.Id).OrderBy(s => s.Id).ToList();
+            Settlement capital = members.First(s => s.Id == defender.CapitalSettlementId);
+
+            // 初始：首都 0，其余 1
+            Assert.Equal(0, capital.AutonomyLevel);
+            Assert.All(members.Where(s => s.Id != capital.Id), s => Assert.Equal(1, s.AutonomyLevel));
+
+            // 被占领：首都降为 1，并设临时首都（临时首都为 0）
+            svc.DeclareWar(world, attacker, defender, 1, "TEST");
+            capital.OccupiedByPolityId = attacker.Id;
+            capital.OccupiedSinceYear = 1;
+            svc.UpdateSettlements(world, 2);
+            Assert.Equal(1, capital.AutonomyLevel);
+            Assert.True(defender.TemporaryCapitalSettlementId.HasValue);
+            Settlement temp = world.Settlements.First(s => s.Id == defender.TemporaryCapitalSettlementId.Value);
+            Assert.Equal(0, temp.AutonomyLevel);
+
+            // 原都光复：原都回到 0，撤销临时首都后其回到 1
+            capital.OccupiedByPolityId = null;
+            capital.OccupiedSinceYear = null;
+            svc.UpdateSettlements(world, 3);
+            Assert.Equal(0, capital.AutonomyLevel);
+            Assert.False(defender.TemporaryCapitalSettlementId.HasValue);
+            Assert.Equal(1, world.Settlements.First(s => s.Id == temp.Id).AutonomyLevel);
+
+            // 自治复核即使把首都满足安抚条件，也不能改变首都的 0 级
+            defender.Legitimacy = 50;
+            defender.LastGovernanceReviewYear = -100;
+            capital.PoliticalLoyalty = 10;
+            capital.LanguageIdentity = 80;
+            capital.AutonomyBufferUntilYear = 0;
+            svc.RunAutonomyReviews(world, 4);
+            Assert.Equal(0, capital.AutonomyLevel);
+
+            // 和约割让首都：败方迁都，新首都 0；被割让的原都归胜方后为普通 1 级
+            svc.CedeSettlement(world, capital, attacker, 5);
+            Assert.NotEqual(capital.Id, defender.CapitalSettlementId);
+            Assert.Equal(0, world.Settlements.First(s => s.Id == defender.CapitalSettlementId).AutonomyLevel);
+            Assert.Equal(1, capital.AutonomyLevel);
+        }
+
+        [Fact]
         public void Coup_HomogeneousLowLegitimacy_DoesNotCoupOrReset()
         {
             var world = Engine.NewWorld("v112-coup-homo");

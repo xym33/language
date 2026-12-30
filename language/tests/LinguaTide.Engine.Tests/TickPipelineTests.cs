@@ -26,13 +26,14 @@ namespace LinguaTide.Engine.Tests
 
             Assert.Equal(1, world.Year);
             Assert.Equal(1, trace.Year);
-            Assert.Equal(Enumerable.Range(1, 11), trace.Steps.Select(s => s.Step));
+            Assert.Equal(Enumerable.Range(1, 12), trace.Steps.Select(s => s.Step));
             Assert.Equal(
                 new[]
                 {
                     "ERA_AND_TIMERS", "INFRASTRUCTURE", "WAR", "SETTLEMENT_AND_POLITY",
                     "CULTURE", "ACTIONS_AND_ADMIN", "LANGUAGE", "INTELLIGIBILITY_AND_AGGREGATES",
-                    "GOVERNANCE_AND_RELATIONS", "REVIEW_WINDOWS", "POPULATION_AND_SETTLEMENTS"
+                    "GOVERNANCE_AND_RELATIONS", "REVIEW_WINDOWS", "POPULATION_AND_SETTLEMENTS",
+                    "SCHOOL_PENDING"
                 },
                 trace.Steps.Select(s => s.Code));
             Assert.True(trace.Steps[0].Implemented);
@@ -45,6 +46,7 @@ namespace LinguaTide.Engine.Tests
             Assert.True(trace.Steps[8].Implemented);
             Assert.True(trace.Steps[9].Implemented);
             Assert.True(trace.Steps[10].Implemented);
+            Assert.True(trace.Steps[11].Implemented);
             Assert.All(trace.Steps.Where(s => s.Step == 2),
                 s => Assert.False(s.Implemented));
         }
@@ -53,13 +55,27 @@ namespace LinguaTide.Engine.Tests
         public void EraAndConcepts_AreUnlockedInStepOne_NotLanguageStep()
         {
             var world = Engine.NewWorld("p3-tick-era");
+            // v1.13：概念按聚落院舍条件解锁，给聚落补书院才会生成文字时代概念。
+            for (int i = 0; i < world.Settlements.Count; i++)
+            {
+                world.Houses.Add(new House
+                {
+                    Id = world.NextHouseId++,
+                    SchoolId = 1,
+                    SettlementId = world.Settlements[i].Id,
+                    Type = HouseType.Academy,
+                    State = HouseState.Active,
+                    StartYear = 0,
+                    CompleteYear = 0
+                });
+            }
             var pipeline = new TickPipeline(Engine.Config);
             for (int i = 0; i < 59; i++) pipeline.AdvanceYear(world);
 
             TickTrace trace = pipeline.AdvanceYear(world);
             Assert.Equal(60, world.Year);
             Assert.Equal(Era.Script, world.Era);
-            Assert.Equal(3, world.Meanings.Count(m => !m.IsCore && m.EraUnlocked == (int)Era.Script));
+            Assert.Equal(7, world.Meanings.Count(m => !m.IsCore && m.EraUnlocked == (int)Era.Script));
             // 第 1 步应包含 ERA 与 3 个 NEW_CONCEPT 事件；第 8 步不掷语言骰也不写事件。
             Assert.True(trace.Steps[0].EventCountDelta >= 4);
             Assert.True(trace.Steps[6].FormHistoryDelta > 0);
